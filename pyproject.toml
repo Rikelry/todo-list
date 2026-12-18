@@ -8,8 +8,12 @@ authors = [
 ]
 requires-python = ">=3.15"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi[standard]>=0.162.5",
+    "psycopg[binary]>=3.3.10",
     "pydantic>=2.14.3",
+    "pydantic-settings>=2.16.3",
+    "sqlalchemy[asyncio]>=2.1.10",
 ]
 
 [dependency-groups]
@@ -78,3 +82,7 @@ test-integration = "pytest -v -m integration"
 docs = "sphinx-build -b html docs/source docs/build/html -W --keep-going"
 docs-clean = "sphinx-build -M clean docs/source docs/build"
 quality = "task lint && task format-check && task test"
+db-up = "docker compose up -d postgres"
+db-down = "docker compose down"
+db-test-up = "docker compose --profile test up -d postgres_test"
+db-test-down = "docker compose --profile test rm -sf postgres_test"
