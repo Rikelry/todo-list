@@ -15,6 +15,10 @@ sys.path.insert(0, str(ROOT))
 # executar nenhuma operação externa (banco de dados, rede etc.).
 os.environ.setdefault("SECRET_KEY", "docs-only-secret")
 os.environ.setdefault("ENVIRONMENT", "docs")
+os.environ.setdefault(
+    "DATABASE_URL",
+    "postgresql+psycopg://todo:todo@localhost:5432/todo",
+)
 
 _pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 

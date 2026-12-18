@@ -9,8 +9,14 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 - **Python 3.15**
 - **FastAPI:** construção da API REST.
 - **Pydantic:** validação e estruturação dos dados.
+- **SQLAlchemy (assíncrono):** mapeamento ORM e acesso ao banco.
+- **PostgreSQL 17:** persistência das tarefas.
+- **psycopg 3:** driver PostgreSQL assíncrono.
+- **Alembic:** versionamento das migrações do schema.
+- **pydantic-settings:** carregamento de configurações do ambiente.
 - **Uvicorn:** servidor de desenvolvimento utilizado pelo FastAPI CLI.
 - **uv:** gerenciamento de dependências e ambiente virtual.
+- **Docker Compose:** PostgreSQL de desenvolvimento e de testes.
 - **Pytest:** execução dos testes automatizados.
 - **pytest-asyncio:** suporte a testes assíncronos.
 - **HTTPX:** suporte às requisições durante os testes.
@@ -36,6 +42,9 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 - Consulta de tarefas por período de criação.
 - Registro automático das datas de criação e atualização.
 - Tratamento centralizado de erros para tarefas inexistentes e períodos inválidos.
+- Persistência em PostgreSQL com SQLAlchemy assíncrono.
+- Migrações de schema versionadas com Alembic.
+- Banco de testes separado e efêmero via Docker Compose.
 - Healthcheck em `GET /health`.
 - Logging com o módulo `logging` da biblioteca padrão.
 
@@ -43,20 +52,37 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 
 ```text
 .
+├── alembic
+│   ├── env.py
+│   ├── script.py.mako
+│   └── versions
+│       └── 0001_criar_tarefas.py
 ├── app
 │   ├── __init__.py
 │   ├── main.py
 │   ├── api
 │   │   ├── __init__.py
+│   │   ├── deps.py
 │   │   └── routes
 │   │       ├── __init__.py
 │   │       ├── health.py
 │   │       └── tarefas.py
 │   ├── core
 │   │   ├── __init__.py
+│   │   ├── config.py
 │   │   ├── exceptions.py
 │   │   ├── handlers.py
 │   │   └── logging.py
+│   ├── database
+│   │   ├── __init__.py
+│   │   ├── base.py
+│   │   ├── session.py
+│   │   └── models
+│   │       ├── __init__.py
+│   │       └── tarefa.py
+│   ├── repositories
+│   │   ├── __init__.py
+│   │   └── tarefa.py
 │   ├── schemas
 │   │   ├── __init__.py
 │   │   ├── base.py
@@ -69,10 +95,16 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 │   ├── integration
 │   │   ├── test_filtros.py
 │   │   ├── test_health.py
-│   │   └── test_patch.py
+│   │   ├── test_migrations.py
+│   │   ├── test_patch.py
+│   │   ├── test_tarefa_repository.py
+│   │   └── test_tarefa_service_db.py
 │   ├── unit
+│   │   ├── test_config.py
+│   │   ├── test_deps.py
 │   │   ├── test_exceptions.py
 │   │   ├── test_logging.py
+│   │   ├── test_models.py
 │   │   ├── test_schemas.py
 │   │   └── test_tarefa_service.py
 │   ├── test_atualizar.py
@@ -91,6 +123,8 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 │       ├── installation.rst
 │       ├── api.rst
 │       └── modules
+├── alembic.ini
+├── compose.yaml
 ├── .env.example
 ├── .gitignore
 ├── pyproject.toml
@@ -100,12 +134,15 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 
 ### Organização
 
-- **main.py:** factory `create_app()` com logging, handlers de exceção, registro das rotas e rota raiz.
-- **api/routes/:** endpoints HTTP finos para tarefas e healthcheck.
-- **core/:** exceções de domínio, handlers globais de erro e configuração de logging.
+- **main.py:** factory `create_app()` com logging, handlers de exceção, registro das rotas, rota raiz e lifespan para descarte da engine.
+- **api/:** rotas HTTP finas e dependência `obter_sessao()`, que cria uma sessão assíncrona exclusiva e fechada por requisição.
+- **core/:** configurações (`pydantic-settings`), exceções de domínio, handlers globais de erro e configuração de logging.
+- **database/:** engine e `async_sessionmaker` assíncronos, base declarativa e modelo ORM `TarefaModel`.
+- **repositories/:** `TarefaRepository` com consultas, filtros, ordenação, paginação e operações de persistência.
 - **schemas/:** modelos e validação dos dados com Pydantic, incluindo o schema base de PATCH e os filtros de listagem.
-- **services/:** regras de negócio e operações sobre as tarefas.
-- **tests/:** testes automatizados para verificar endpoints, regras de negócio, filtros, ordenação e validações.
+- **services/:** regras de negócio assíncronas, orquestração do repositório e delimitação de transações.
+- **alembic/:** configuração assíncrona e migração inicial da tabela `tarefas`.
+- **tests/:** testes unitários sem banco e testes de integração com PostgreSQL real.
 
 Detalhes de arquitetura e decisões estão em `docs/source/architecture.rst`.
 
@@ -119,8 +156,13 @@ Detalhes de arquitetura e decisões estão em `docs/source/architecture.rst`.
 | `uv run task format` | Formata o código com Ruff |
 | `uv run task format-check` | Verifica se o código está formatado |
 | `uv run task test` | Executa toda a suíte de testes |
-| `uv run task test-unit` | Executa apenas testes unitários (`-m unit`) |
-| `uv run task test-integration` | Executa apenas testes de integração (`-m integration`) |
+| `uv run task test-unit` | Executa apenas testes unitários (`-m unit`), sem banco |
+| `uv run task test-integration` | Executa apenas testes de integração (`-m integration`) com PostgreSQL real |
+| `uv run task db-up` | Sobe o PostgreSQL de desenvolvimento (`postgres`) |
+| `uv run task db-down` | Encerra os serviços do Compose |
+| `uv run task db-test-up` | Sobe o PostgreSQL efêmero de testes (`postgres_test`) |
+| `uv run task db-test-down` | Remove o container de testes |
+| `uv run task migrate` | Aplica as migrações Alembic (`alembic upgrade head`) |
 | `uv run task quality` | Executa lint, verificação de formatação e testes |
 | `uv run task docs` | Gera a documentação HTML com o Sphinx |
 | `uv run task docs-clean` | Remove a documentação HTML gerada |
@@ -145,16 +187,37 @@ Instale as dependências:
 uv sync
 ```
 
+Crie o arquivo de ambiente local a partir do exemplo e ajuste se necessário:
+
+```bash
+cp .env.example .env
+```
+
+Suba o PostgreSQL 17 de desenvolvimento e aplique as migrações:
+
+```bash
+uv run task db-up
+uv run task migrate
+```
+
+O serviço `postgres` usa a porta `5432` e um volume persistente. O arquivo `.env` não é versionado; `DATABASE_URL` deve usar o driver assíncrono `postgresql+psycopg://`.
+
 Inicie o servidor de desenvolvimento:
 
 ```bash
-uv run fastapi dev app/main.py
+uv run task run
 ```
 
 A API estará disponível em:
 
 ```text
 http://127.0.0.1:8000
+```
+
+Para encerrar os serviços do banco:
+
+```bash
+uv run task db-down
 ```
 
 ## Documentação da API
@@ -207,7 +270,7 @@ Cada tarefa possui os seguintes atributos:
 | data_criacao     | `datetime`  | Data e hora de criação             |
 | data_atualizacao | `datetime`  | Data e hora da última atualização  |
 
-As datas são geradas automaticamente pela aplicação.
+As datas são geradas automaticamente pela aplicação em UTC e armazenadas com timezone no PostgreSQL (`timestamptz`).
 
 ## Atualização parcial (PATCH)
 
@@ -285,44 +348,67 @@ A API utiliza códigos HTTP para indicar o resultado das operações. Exceções
 
 ## Testes automatizados
 
-O projeto utiliza Pytest para verificar o funcionamento dos endpoints, as regras de negócio, os filtros, a ordenação e o tratamento de erros.
+O projeto utiliza Pytest para verificar o funcionamento dos endpoints, as regras de negócio, os filtros, a ordenação, a persistência e as migrações.
 
 ### Organização dos testes
 
-Os testes estão separados por funcionalidade:
+Os testes estão separados entre unitários (sem banco, marcados com `unit`) e de integração (PostgreSQL real, marcados com `integration`):
 
-| Arquivo                         | Cenários testados                                      |
-| ------------------------------- | ------------------------------------------------------ |
-| `test_atualizar.py`             | Atualização de tarefas e datas.                        |
-| `test_buscar.py`                | Consulta por identificador.                            |
-| `test_criar.py`                 | Criação e validação de tarefas.                        |
-| `test_excluir.py`               | Exclusão de tarefas.                                   |
-| `test_filtrar.py`               | Filtros individuais e combinados.                      |
-| `test_listar.py`                | Listagem de tarefas.                                   |
-| `test_ordenar.py`               | Ordenação crescente e decrescente.                     |
-| `test_validar.py`               | Validação de dados e parâmetros inválidos.             |
-| `unit/test_exceptions.py`       | Exceções de domínio e handlers globais.                |
-| `unit/test_logging.py`          | Configuração de logging.                               |
-| `unit/test_schemas.py`          | Schemas de PATCH, filtros e campos extras.             |
-| `unit/test_tarefa_service.py`   | Regras do service de tarefas.                          |
-| `integration/test_patch.py`     | Atualização parcial via HTTP e validações.             |
-| `integration/test_filtros.py`   | Validação de período e metadados de paginação.         |
-| `integration/test_health.py`    | Healthcheck, rota raiz e contrato OpenAPI.             |
+| Arquivo                              | Cenários testados                                             |
+| ------------------------------------ | ------------------------------------------------------------- |
+| `test_atualizar.py`                  | Atualização de tarefas e datas via HTTP.                      |
+| `test_buscar.py`                     | Consulta por identificador via HTTP.                          |
+| `test_criar.py`                      | Criação e validação de tarefas via HTTP.                      |
+| `test_excluir.py`                    | Exclusão de tarefas via HTTP.                                 |
+| `test_filtrar.py`                    | Filtros individuais e combinados via HTTP.                    |
+| `test_listar.py`                     | Listagem de tarefas via HTTP.                                 |
+| `test_ordenar.py`                    | Ordenação crescente e decrescente via HTTP.                   |
+| `test_validar.py`                    | Validação de dados e parâmetros inválidos via HTTP.           |
+| `unit/test_config.py`                | Carregamento e validação de `Settings`.                       |
+| `unit/test_deps.py`                  | Sessão exclusiva por requisição, fechamento e rollback.       |
+| `unit/test_exceptions.py`            | Exceções de domínio e handlers globais.                       |
+| `unit/test_logging.py`               | Configuração de logging.                                      |
+| `unit/test_models.py`                | Estrutura do modelo ORM e tipos das colunas.                  |
+| `unit/test_schemas.py`               | Schemas de PATCH, filtros e campos extras.                    |
+| `unit/test_tarefa_service.py`        | Regras do service com repositório e sessão falsos.            |
+| `integration/test_patch.py`          | Atualização parcial via HTTP e validações.                    |
+| `integration/test_filtros.py`        | Validação de período e metadados de paginação.                |
+| `integration/test_health.py`         | Healthcheck, rota raiz e contrato OpenAPI.                    |
+| `integration/test_tarefa_repository.py` | Repositório: CRUD, filtros, período, ordenação e paginação. |
+| `integration/test_tarefa_service_db.py` | Services com PostgreSQL real, commit, rollback e persistência. |
+| `integration/test_migrations.py`     | Alembic: downgrade base, upgrade head, defaults e revisão.    |
 
-O arquivo `conftest.py` contém uma fixture autouse que reinicia o armazenamento em memória antes de cada teste e a fixture `client`, responsável por criar o `TestClient`.
+O arquivo `conftest.py`:
+
+- exige `TEST_DATABASE_URL` para os testes de integração e recusa URLs que não usem `postgresql+psycopg://`, que não apontem para um banco com sufixo `_test` ou que coincidam com `DATABASE_URL`;
+- sobe o schema de testes aplicando `alembic upgrade head` uma vez por sessão;
+- limpa apenas a tabela `tarefas` do banco de testes com `TRUNCATE ... RESTART IDENTITY CASCADE` antes de cada teste de integração;
+- usa uma engine com `NullPool` e disponibiliza as fixtures `sessao_teste` e `client`, que sobrescreve a dependência de sessão para abrir uma sessão nova por requisição.
 
 ### Executar os testes
+
+Suba o PostgreSQL de testes (serviço efêmero na porta `5433`, banco `todo_test`) e exporte a URL:
+
+```bash
+uv run task db-test-up
+export TEST_DATABASE_URL="postgresql+psycopg://todo:todo@localhost:5433/todo_test"
+```
 
 Para executar toda a suíte:
 
 ```bash
-uv run pytest -v
+uv run task test
 ```
 
-Para executar apenas testes unitários ou de integração:
+Somente testes unitários (não precisa de banco):
 
 ```bash
 uv run task test-unit
+```
+
+Somente integração (requer `TEST_DATABASE_URL` e banco de testes no ar):
+
+```bash
 uv run task test-integration
 ```
 
@@ -332,21 +418,31 @@ Para executar os testes de um arquivo específico:
 uv run pytest tests/test_criar.py -v
 ```
 
+Para remover o container de testes:
+
+```bash
+uv run task db-test-down
+```
+
 ### Resultado dos testes
 
-A suíte automatizada conta com **85 testes aprovados**, cobrindo os comportamentos da aplicação.
+A suíte automatizada conta com **115 testes aprovados** (36 unitários e 79 de integração), cobrindo os comportamentos da aplicação e a persistência PostgreSQL.
 
 ```text
-85 passed
+36 passed  (unit)
+79 passed  (integration)
+115 passed
 0 failed
 ```
 
 ## Armazenamento dos dados
 
-Os dados são armazenados em memória durante a execução da aplicação. Portanto, as tarefas não são persistidas após o encerramento ou reinicialização do servidor. A persistência em PostgreSQL com SQLAlchemy assíncrono e Alembic está planejada para as próximas etapas.
+As tarefas são persistidas em PostgreSQL 17 via SQLAlchemy assíncrono (`AsyncEngine`, `AsyncSession` e `async_sessionmaker`). Cada requisição recebe uma sessão exclusiva, encerrada ao final, e as escritas são delimitadas por transações explícitas no service. O schema é versionado por migrações Alembic em `alembic/versions/`.
+
+A configuração do banco vem de variáveis de ambiente (`DATABASE_URL` e `TEST_DATABASE_URL`, além das variáveis do Compose), com exemplo em `.env.example`. O banco de desenvolvimento (`postgres`, porta 5432, volume persistente) e o de testes (`postgres_test`, profile `test`, porta 5433, `tmpfs`) são separados e o banco de desenvolvimento nunca é truncado ou recriado pelos testes.
 
 ## Objetivo do projeto
 
 Este projeto foi desenvolvido como atividade prática para consolidar conhecimentos sobre desenvolvimento de APIs REST com Python, utilizando FastAPI, Pydantic e Pytest.
 
-O desenvolvimento contempla operações CRUD, validação de dados, filtros, ordenação, paginação, tratamento de erros, arquitetura em camadas, documentação técnica e testes automatizados.
+O desenvolvimento contempla operações CRUD, validação de dados, filtros, ordenação, paginação, persistência em PostgreSQL com SQLAlchemy assíncrono e Alembic, tratamento de erros, arquitetura em camadas, documentação técnica e testes automatizados.

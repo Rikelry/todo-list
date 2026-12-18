@@ -10,5 +10,7 @@ automaticamente das docstrings pelo ``autodoc``.
    main
    api.routes
    core
+   database
+   repositories
    schemas
    services
