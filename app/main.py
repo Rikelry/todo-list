@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
 from app.api.routes.tarefas import router as tarefas_router
+from app.core.config import get_settings
 from app.core.handlers import register_exception_handlers
 from app.core.logging import configure_logging
 from app.database.session import dispose_engine
@@ -24,9 +25,19 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         None: Controle durante toda a vida útil da aplicação.
 
     Notes:
-        No encerramento, descarta o pool de conexões da engine assíncrona para
-        liberar os recursos do PostgreSQL de forma ordenada.
+        No startup, valida as configurações obrigatórias e aplica o nível de
+        logging validado. No encerramento, descarta o pool de conexões da
+        engine assíncrona para liberar os recursos do PostgreSQL de forma
+        ordenada.
+
+    Raises:
+        ValidationError: Quando alguma configuração obrigatória está ausente
+            ou possui valor inválido, impedindo o startup da aplicação.
     """
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    logger.info("Ambiente de execução: %s", settings.environment)
+
     yield
     await dispose_engine()
 

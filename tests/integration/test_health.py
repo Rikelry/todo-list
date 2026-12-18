@@ -1,8 +1,18 @@
 """Testes de integração de healthcheck, rota raiz e contrato OpenAPI."""
 
 import pytest
+from app.api.deps import obter_sessao
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import SQLAlchemyError
 
 pytestmark = pytest.mark.integration
+
+
+class _SessaoIndisponivel:
+    """Sessão falsa que simula falha de conexão com o banco."""
+
+    async def execute(self, *args, **kwargs):
+        raise SQLAlchemyError("banco indisponível")
 
 
 def test_health_retorna_status_ok(client):
@@ -10,6 +20,28 @@ def test_health_retorna_status_ok(client):
 
     assert resposta.status_code == 200
     assert resposta.json() == {"status": "ok"}
+
+
+def test_ready_retorna_status_ready(client):
+    resposta = client.get("/ready")
+
+    assert resposta.status_code == 200
+    assert resposta.json() == {"status": "ready"}
+
+
+def test_ready_retorna_503_quando_banco_indisponivel(aplicacao_teste):
+    async def obter_sessao_indisponivel():
+        yield _SessaoIndisponivel()
+
+    aplicacao_teste.dependency_overrides[obter_sessao] = obter_sessao_indisponivel
+    try:
+        with TestClient(aplicacao_teste) as cliente:
+            resposta = cliente.get("/ready")
+    finally:
+        aplicacao_teste.dependency_overrides.pop(obter_sessao, None)
+
+    assert resposta.status_code == 503
+    assert resposta.json() == {"status": "unavailable"}
 
 
 def test_rota_raiz_mantem_mensagem_de_boas_vindas(client):
@@ -28,6 +60,9 @@ def test_openapi_documenta_patch_health_e_total_paginas(client):
 
     assert "/health" in caminhos
     assert "get" in caminhos["/health"]
+    assert "/ready" in caminhos
+    assert "get" in caminhos["/ready"]
+    assert "503" in caminhos["/ready"]["get"]["responses"]
     assert "/tarefas/{tarefa_id}" in caminhos
     assert "patch" in caminhos["/tarefas/{tarefa_id}"]
     assert "put" in caminhos["/tarefas/{tarefa_id}"]
