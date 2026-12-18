@@ -383,3 +383,33 @@ def test_entrar_com_senha_curta_responde_422_sem_echo(client_anonimo):
     assert any(erro["loc"] == ["body", "senha"] for erro in detalhe)
     assert "input" not in detalhe[0]
     assert "1234567" not in resposta.text
+
+
+@pytest.mark.parametrize(
+    "rota",
+    ["/auth/registrar", "/auth/entrar", "/auth/renovar"],
+)
+def test_corpo_de_autenticacao_invalido_nao_ecoa_valor(client_anonimo, rota):
+    segredo = "segredo-super-secreto"
+    resposta = client_anonimo.post(
+        rota,
+        content=f'"{segredo}"',
+        headers={"content-type": "application/json"},
+    )
+
+    assert resposta.status_code == 422
+    assert segredo not in resposta.text
+    assert "input" not in resposta.text
+
+
+def test_sair_com_corpo_invalido_nao_ecoa_valor(client):
+    segredo = "segredo-super-secreto"
+    resposta = client.post(
+        "/auth/sair",
+        content=f'"{segredo}"',
+        headers={"content-type": "application/json"},
+    )
+
+    assert resposta.status_code == 422
+    assert segredo not in resposta.text
+    assert "input" not in resposta.text

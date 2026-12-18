@@ -138,6 +138,50 @@ def test_handler_validacao_oculta_input_de_campos_sensiveis():
     assert corpo["detail"][2]["input"] == 123
 
 
+def test_handler_validacao_oculta_input_de_corpo_de_autenticacao():
+    erro = RequestValidationError(
+        [
+            {
+                "type": "model_attributes_type",
+                "loc": ("body",),
+                "msg": "Corpo deve ser um objeto",
+                "input": "segredo-super-secreto",
+            }
+        ]
+    )
+
+    resposta = tratar_request_validation_error(
+        _criar_request("POST", "/auth/entrar"),
+        erro,
+    )
+    corpo = json.loads(resposta.body)
+
+    assert resposta.status_code == 422
+    assert "input" not in corpo["detail"][0]
+    assert "segredo-super-secreto" not in resposta.body.decode()
+
+
+def test_handler_validacao_preserva_input_de_corpo_fora_de_autenticacao():
+    erro = RequestValidationError(
+        [
+            {
+                "type": "model_attributes_type",
+                "loc": ("body",),
+                "msg": "Corpo deve ser um objeto",
+                "input": "valor-de-tarefa",
+            }
+        ]
+    )
+
+    resposta = tratar_request_validation_error(
+        _criar_request("POST", "/tarefas"),
+        erro,
+    )
+    corpo = json.loads(resposta.body)
+
+    assert corpo["detail"][0]["input"] == "valor-de-tarefa"
+
+
 def test_handler_erro_nao_tratado_retorna_500_sem_vazar_detalhes(caplog):
     with caplog.at_level(logging.ERROR):
         resposta = tratar_erro_nao_tratado(
