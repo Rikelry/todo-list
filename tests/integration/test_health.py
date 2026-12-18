@@ -2,6 +2,7 @@
 
 import pytest
 from app.api.deps import obter_sessao
+from app.core.config import get_settings
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -42,6 +43,42 @@ def test_ready_retorna_503_quando_banco_indisponivel(aplicacao_teste):
 
     assert resposta.status_code == 503
     assert resposta.json() == {"status": "unavailable"}
+
+
+def test_documentacao_desabilitada_em_producao(monkeypatch, aplicacao_teste):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv(
+        "SECRET_KEY",
+        "chave-de-producao-com-mais-de-32-caracteres",
+    )
+    get_settings.cache_clear()
+    try:
+        with TestClient(aplicacao_teste) as cliente:
+            assert cliente.get("/docs").status_code == 404
+            assert cliente.get("/redoc").status_code == 404
+            assert cliente.get("/openapi.json").status_code == 404
+            assert cliente.get("/health").status_code == 200
+    finally:
+        get_settings.cache_clear()
+
+
+def test_docs_enabled_reativa_documentacao_em_producao(
+    monkeypatch,
+    aplicacao_teste,
+):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv(
+        "SECRET_KEY",
+        "chave-de-producao-com-mais-de-32-caracteres",
+    )
+    monkeypatch.setenv("DOCS_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        with TestClient(aplicacao_teste) as cliente:
+            assert cliente.get("/docs").status_code == 200
+            assert cliente.get("/openapi.json").status_code == 200
+    finally:
+        get_settings.cache_clear()
 
 
 def test_rota_raiz_mantem_mensagem_de_boas_vindas(client):

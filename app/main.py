@@ -12,6 +12,7 @@ from app.api.routes.tarefas import router as tarefas_router
 from app.core.config import get_settings
 from app.core.handlers import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.middleware import ControleDocumentacaoMiddleware
 from app.database.session import dispose_engine
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ def create_app() -> FastAPI:
     )
 
     register_exception_handlers(application)
+    application.add_middleware(ControleDocumentacaoMiddleware)
     application.include_router(health_router)
     application.include_router(auth_router)
     application.include_router(tarefas_router)

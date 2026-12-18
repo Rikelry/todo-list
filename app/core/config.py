@@ -8,14 +8,23 @@ documentação.
 
 import logging
 from functools import lru_cache
+from typing import Self
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DRIVER_POSTGRES_ASYNC = "postgresql+psycopg://"
 _NIVEIS_LOG_VALIDOS = frozenset(logging.getLevelNamesMapping())
 _ALGORITMOS_JWT_PERMITIDOS = frozenset({"HS256", "HS384", "HS512"})
 _TAMANHO_MINIMO_SECRET_KEY = 32
+_SECRET_KEYS_EXEMPLO = frozenset(
+    {
+        "troque-por-uma-chave-aleatoria-de-32-bytes",
+        "changeme",
+        "secret",
+        "docs-only-secret",
+    }
+)
 
 
 class Settings(BaseSettings):
@@ -30,6 +39,8 @@ class Settings(BaseSettings):
         jwt_algorithm: Algoritmo HMAC permitido para JWT.
         access_token_expire_minutes: Validade do Access Token em minutos.
         refresh_token_expire_days: Validade do Refresh Token em dias.
+        docs_enabled: Sobrescreve a exposição de ``/docs``, ``/redoc`` e
+            ``/openapi.json``. Quando ``None``, fica desabilitada em produção.
 
     Raises:
         ValidationError: Quando alguma configuração obrigatória está ausente
@@ -50,6 +61,38 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
+    docs_enabled: bool | None = None
+
+    @property
+    def producao(self) -> bool:
+        """Indica se a aplicação está configurada para produção."""
+        return self.environment == "production"
+
+    @property
+    def documentacao_habilitada(self) -> bool:
+        """Indica se a documentação interativa deve ficar exposta."""
+        if self.docs_enabled is not None:
+            return self.docs_enabled
+        return not self.producao
+
+    @field_validator("environment")
+    @classmethod
+    def normalizar_environment(cls, valor: str) -> str:
+        """Normaliza o ambiente para minúsculas e sem espaços.
+
+        Args:
+            valor: Nome do ambiente informado em ``ENVIRONMENT``.
+
+        Returns:
+            str: Ambiente normalizado.
+
+        Raises:
+            ValueError: Quando o ambiente está vazio.
+        """
+        ambiente = valor.strip().lower()
+        if not ambiente:
+            raise ValueError("ENVIRONMENT não pode ficar vazio")
+        return ambiente
 
     @field_validator("log_level")
     @classmethod
@@ -112,7 +155,7 @@ class Settings(BaseSettings):
                 "SECRET_KEY deve ter pelo menos "
                 f"{_TAMANHO_MINIMO_SECRET_KEY} caracteres"
             )
-        return valor
+        return SecretStr(valor.get_secret_value().strip())
 
     @field_validator("jwt_algorithm")
     @classmethod
@@ -135,6 +178,24 @@ class Settings(BaseSettings):
                 f"JWT_ALGORITHM inválido: {valor}. Use um de: {permitidos}"
             )
         return algoritmo
+
+    @model_validator(mode="after")
+    def validar_segredo_de_producao(self) -> Self:
+        """Rejeita chaves secretas de exemplo quando o ambiente é produção.
+
+        Returns:
+            Self: A própria instância, quando a combinação é válida.
+
+        Raises:
+            ValueError: Quando ``ENVIRONMENT=production`` e ``SECRET_KEY``
+                ainda usa um valor placeholder conhecido.
+        """
+        if self.producao and self.secret_key.get_secret_value() in _SECRET_KEYS_EXEMPLO:
+            raise ValueError(
+                "SECRET_KEY de exemplo não pode ser usada em produção; "
+                "gere uma chave aleatória com pelo menos 32 caracteres"
+            )
+        return self
 
 
 @lru_cache
