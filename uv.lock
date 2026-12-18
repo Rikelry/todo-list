@@ -888,11 +888,10 @@ wheels = [
 [[package]]
 name = "todo-list"
 version = "0.1.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
-    { name = "anyio" },
     { name = "fastapi", extra = ["standard"] },
-    { name = "starlette" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
@@ -903,9 +902,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anyio", specifier = ">=4.16.0" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.162.5" },
-    { name = "starlette", specifier = ">=1.10.0" },
+    { name = "pydantic", specifier = ">=2.14.3" },
 ]
 
 [package.metadata.requires-dev]

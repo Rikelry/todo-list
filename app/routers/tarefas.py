@@ -3,13 +3,13 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Path, Response, status
 
-from todo_list.schemas.tarefa import (
+from app.schemas.tarefa import (
     Tarefa,
     TarefaCreate,
     TarefaUpdate,
     TarefaListResponse
 )
-from todo_list.services import tarefa as tarefa_service
+from app.services import tarefa as tarefa_service
 
 
 router = APIRouter(

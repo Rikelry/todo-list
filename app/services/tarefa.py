@@ -1,6 +1,6 @@
 from datetime import datetime, date
 
-from todo_list.schemas.tarefa import Tarefa, TarefaListResponse, TarefaCreate, TarefaUpdate
+from app.schemas.tarefa import Tarefa, TarefaListResponse, TarefaCreate, TarefaUpdate
 
 
 # ARMAZENAMENTO EM MEMÓRIA

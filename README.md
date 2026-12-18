@@ -36,17 +36,14 @@ O projeto permite cadastrar, consultar, atualizar, listar e excluir tarefas, al�
 
 ```text
 .
-├── pyproject.toml
-├── README.md
-├── src
-│   └── todo_list
-│       ├── main.py
-│       ├── routers
-│       │   └── tarefas.py
-│       ├── schemas
-│       │   └── tarefa.py
-│       └── services
-│           └── tarefa.py
+├── app
+│   ├── main.py
+│   ├── routers
+│   │   └── tarefas.py
+│   ├── schemas
+│   │   └── tarefa.py
+│   └── services
+│       └── tarefa.py
 ├── tests
 │   ├── conftest.py
 │   ├── test_atualizar.py
@@ -57,9 +54,9 @@ O projeto permite cadastrar, consultar, atualizar, listar e excluir tarefas, al�
 │   ├── test_listar.py
 │   ├── test_ordenar.py
 │   └── test_validar.py
+├── pyproject.toml
+├── README.md
 └── uv.lock
-
-12 directories, 42 files
 ```
 
 ### Organização
@@ -93,7 +90,7 @@ uv sync
 Inicie o servidor de desenvolvimento:
 
 ```bash
-uv run fastapi dev src/todo_list/main.py
+uv run fastapi dev app/main.py
 ```
 
 A API estará disponível em:
