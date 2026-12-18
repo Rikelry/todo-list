@@ -1,12 +1,26 @@
+"""Ponto de entrada da aplicação FastAPI."""
+
+import logging
+
 from fastapi import FastAPI
 
+from app.core.handlers import register_exception_handlers
+from app.core.logging import configure_logging
 from app.routers.tarefas import router as tarefas_router
+
+logger = logging.getLogger(__name__)
+
+configure_logging()
 
 app = FastAPI(
     title="To-Do List API",
     description="API para gerenciamento de tarefas",
     version="1.0.0",
 )
+
+
+# TRATAMENTO DE ERROS
+register_exception_handlers(app)
 
 
 # REGISTRO DAS ROTAS
