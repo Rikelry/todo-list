@@ -1,7 +1,7 @@
 """Testes unitários das configurações da aplicação."""
 
 import pytest
-from app.core.config import Settings, get_settings
+from app.core.config import ConfiguracaoInicial, Settings, get_settings
 from pydantic import SecretStr, ValidationError
 
 pytestmark = pytest.mark.unit
@@ -247,3 +247,27 @@ def test_settings_rejeita_rate_limit_nao_positivo(monkeypatch, variavel):
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_configuracao_inicial_nao_exige_variaveis_obrigatorias(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+
+    configuracao = ConfiguracaoInicial(_env_file=None)
+
+    assert configuracao.lista_cors == ()
+
+
+def test_configuracao_inicial_normaliza_origens_cors(monkeypatch):
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        " https://app.exemplo.com/ , http://localhost:3000 , , ",
+    )
+
+    configuracao = ConfiguracaoInicial(_env_file=None)
+
+    assert configuracao.lista_cors == (
+        "https://app.exemplo.com",
+        "http://localhost:3000",
+    )

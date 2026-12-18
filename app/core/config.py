@@ -27,7 +27,37 @@ _SECRET_KEYS_EXEMPLO = frozenset(
 )
 
 
-class Settings(BaseSettings):
+class ConfiguracaoInicial(BaseSettings):
+    """Configurações lidas antes do ciclo de vida da aplicação.
+
+    Usada apenas para montar middlewares que precisam de valores no momento em
+    que a aplicação é criada, sem exigir que todas as variáveis obrigatórias
+    já estejam presentes durante importações de ferramentas e documentação.
+
+    Attributes:
+        cors_origins: Origens permitidas para CORS, separadas por vírgula.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    cors_origins: str = ""
+
+    @property
+    def lista_cors(self) -> tuple[str, ...]:
+        """Retorna as origens CORS normalizadas e sem entradas vazias."""
+        return tuple(
+            origem.strip().rstrip("/")
+            for origem in self.cors_origins.split(",")
+            if origem.strip()
+        )
+
+
+class Settings(ConfiguracaoInicial):
     """Configurações da aplicação.
 
     Attributes:
@@ -47,18 +77,12 @@ class Settings(BaseSettings):
             janela configurada.
         auth_rate_limit_window_seconds: Duração da janela de rate limit em
             segundos.
+        cors_origins: Origens permitidas para CORS, separadas por vírgula.
 
     Raises:
         ValidationError: Quando alguma configuração obrigatória está ausente
             ou possui valor inválido.
     """
-
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        case_sensitive=False,
-        extra="ignore",
-    )
 
     environment: str = "development"
     log_level: str = "INFO"
