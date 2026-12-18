@@ -40,6 +40,7 @@ class AppError(Exception):
         *,
         status_code: int | None = None,
     ) -> None:
+        """Inicializa a exceção com detalhe e status opcionais."""
         if detail is not None:
             self.detail = detail
         if status_code is not None:
