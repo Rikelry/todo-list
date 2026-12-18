@@ -11,7 +11,11 @@ from app.core.exceptions import (
     RefreshTokenInvalidoError,
     UsuarioJaCadastradoError,
 )
-from app.core.security import criar_refresh_token, gerar_hash_refresh_token
+from app.core.security import (
+    criar_refresh_token,
+    gerar_hash_refresh_token,
+    verificar_senha_sync,
+)
 from app.database.models import RefreshTokenModel, UsuarioModel
 from app.schemas.auth import LoginRequest
 from app.schemas.usuario import UsuarioCreate
@@ -259,6 +263,63 @@ async def test_autenticar_rejeita_usuario_inativo(monkeypatch, repositorios_fals
             sessao,
             LoginRequest(email=usuario.email, senha="senha-segura-123"),
         )
+
+
+def test_hash_dummy_e_um_argon2_valido():
+    assert auth_service._HASH_SENHA_DUMMY.startswith("$argon2id$")
+    assert (
+        verificar_senha_sync("qualquer-senha", auth_service._HASH_SENHA_DUMMY) is False
+    )
+
+
+async def test_autenticar_executa_verificacao_para_usuario_inexistente(
+    monkeypatch,
+    repositorios_falsos,
+):
+    chamadas: list[tuple[str, str]] = []
+
+    async def verificar(senha: str, senha_hash: str) -> bool:
+        chamadas.append((senha, senha_hash))
+        return False
+
+    monkeypatch.setattr(auth_service, "verificar_senha", verificar)
+    sessao = _SessaoFalsa()
+
+    with pytest.raises(CredenciaisInvalidasError):
+        await auth_service.autenticar_usuario(
+            sessao,
+            LoginRequest(
+                email="naoexiste@exemplo.com",
+                senha="senha-segura-123",
+            ),
+        )
+
+    assert chamadas == [("senha-segura-123", auth_service._HASH_SENHA_DUMMY)]
+
+
+async def test_autenticar_executa_verificacao_para_usuario_inativo(
+    monkeypatch,
+    repositorios_falsos,
+):
+    usuario = await _registrar_usuario()
+    usuario.ativo = False
+    _UsuarioRepositorioFalso.usuarios[usuario.email] = usuario
+    chamadas: list[tuple[str, str]] = []
+
+    async def verificar(senha: str, senha_hash: str) -> bool:
+        chamadas.append((senha, senha_hash))
+        return True
+
+    monkeypatch.setattr(auth_service, "verificar_senha", verificar)
+    sessao = _SessaoFalsa()
+
+    with pytest.raises(CredenciaisInvalidasError):
+        await auth_service.autenticar_usuario(
+            sessao,
+            LoginRequest(email=usuario.email, senha="senha-segura-123"),
+        )
+
+    assert chamadas == [("senha-segura-123", usuario.senha_hash)]
 
 
 async def test_autenticar_rejeita_senha_incorreta(monkeypatch, repositorios_falsos):

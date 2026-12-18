@@ -31,6 +31,14 @@ from app.repositories.usuario import UsuarioRepository
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.usuario import Usuario, UsuarioCreate
 
+# Hash Argon2id válido de uma senha descartável. É verificado quando o e-mail
+# informado no login não existe, para que o custo de Argon2 seja equivalente ao
+# de uma senha incorreta e não revele a existência do usuário por tempo.
+_HASH_SENHA_DUMMY = (
+    "$argon2id$v=19$m=65536,t=3,p=4$"
+    "cUL5V1KnWbJX+nv4tPz9pg$SXyxrpdOOWG1x7aSlkVpfsMHaowYLFJN2JyyN3BcJjA"
+)
+
 
 def _normalizar_email(email: str) -> str:
     """Remove espaços das extremidades e converte o e-mail para minúsculas."""
@@ -154,14 +162,10 @@ async def autenticar_usuario(
     async with sessao.begin():
         usuario = await repositorio_usuarios.buscar_por_email(email)
 
-    if usuario is None or not usuario.ativo:
-        raise CredenciaisInvalidasError()
-
-    senha_valida = await verificar_senha(
-        dados.senha.get_secret_value(),
-        usuario.senha_hash,
-    )
-    if not senha_valida:
+    senha = dados.senha.get_secret_value()
+    senha_hash = usuario.senha_hash if usuario is not None else _HASH_SENHA_DUMMY
+    senha_valida = await verificar_senha(senha, senha_hash)
+    if usuario is None or not usuario.ativo or not senha_valida:
         raise CredenciaisInvalidasError()
 
     agora = datetime.now(UTC)
