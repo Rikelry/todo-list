@@ -28,7 +28,11 @@ def tratar_app_error(request: Request, exc: AppError) -> JSONResponse:
         O campo ``detail`` preserva o formato de erro usado pelo FastAPI e
         pelos clientes já existentes da API.
     """
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers=exc.headers,
+    )
 
 
 def tratar_erro_nao_tratado(request: Request, exc: Exception) -> JSONResponse:
