@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_criar_tarefa_com_dados_validos(client):
     resposta = client.post(
         "/tarefas",

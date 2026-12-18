@@ -1,5 +1,10 @@
-Rotas HTTP (``app.api.routes``)
-===============================
+Rotas e dependências (``app.api``)
+==================================
+
+.. automodule:: app.api
+
+.. automodule:: app.api.deps
+   :members:
 
 .. automodule:: app.api.routes
    :members:

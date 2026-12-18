@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_listar_tarefas_sem_cadastros(client):
     resposta = client.get("/tarefas")
 

@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_combinar_filtros_concluida_e_tag(client):
     client.post(
         "/tarefas",

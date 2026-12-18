@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_atualizar_titulo_e_descricao(client):
     criacao = client.post(
         "/tarefas", json={"titulo": "Título antigo", "descricao": "Descrição antiga"}

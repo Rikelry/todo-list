@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_rejeitar_valor_textual_no_campo_concluida(client):
     criacao = client.post("/tarefas", json={"titulo": "Estudar Python"})
 

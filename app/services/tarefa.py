@@ -1,14 +1,17 @@
-"""Regras de negócio das tarefas.
+"""Regras de negócio das tarefas com persistência em PostgreSQL.
 
-Nesta etapa o armazenamento é mantido em memória, no escopo do módulo. A
-partir da Etapa 3 os dados passarão a ser persistidos em PostgreSQL com
-SQLAlchemy assíncrono, preservando as regras implementadas aqui.
+Os services orquestram o repositório, delimitam transações e sinalizam erros
+de domínio. Toda consulta SQL fica restrita à camada de repositórios.
 """
 
 import math
-from datetime import datetime
+from datetime import UTC, datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import TarefaNaoEncontradaError
+from app.database.models import TarefaModel
+from app.repositories.tarefa import TarefaRepository
 from app.schemas.tarefa import (
     Tarefa,
     TarefaCreate,
@@ -18,152 +21,107 @@ from app.schemas.tarefa import (
     TarefaUpdate,
 )
 
-# ARMAZENAMENTO EM MEMÓRIA (substituído por PostgreSQL na Etapa 3)
-tarefas: list[Tarefa] = []
-proximo_id = 1
 
-
-def listar_tarefas(filtros: TarefaFiltros) -> TarefaListResponse:
+async def listar_tarefas(
+    sessao: AsyncSession,
+    filtros: TarefaFiltros,
+) -> TarefaListResponse:
     """Lista tarefas aplicando filtros, ordenação e paginação.
 
-    Os filtros são combinados entre si: primeiro aplica-se cada critério
-    informado, depois ordena-se o resultado e, por fim, recorta-se a página
-    solicitada.
+    Os filtros são combinados pelo repositório; o service calcula o
+    deslocamento e o total de páginas e converte os modelos ORM em schemas de
+    resposta.
 
     Args:
+        sessao: Sessão assíncrona da requisição.
         filtros: Filtros, ordenação e paginação já validados.
 
     Returns:
         TarefaListResponse: Metadados de paginação e tarefas da página.
-
-    Notes:
-        A paginação é calculada sobre a lista já filtrada e ordenada, com
-        deslocamento ``(pagina - 1) * limite``.
     """
-    resultado = tarefas.copy()
+    repositorio = TarefaRepository(sessao)
+    deslocamento = (filtros.pagina - 1) * filtros.limite
 
-    # FILTRO POR SITUAÇÃO
-    if filtros.concluida is not None:
-        resultado = [
-            tarefa for tarefa in resultado if tarefa.concluida == filtros.concluida
-        ]
-
-    # FILTRO POR TAG
-    if filtros.tag is not None:
-        resultado = [
-            tarefa
-            for tarefa in resultado
-            if any(filtros.tag.casefold() == item.casefold() for item in tarefa.tags)
-        ]
-
-    # FILTRO POR TÍTULO
-    if filtros.titulo is not None:
-        resultado = [
-            tarefa
-            for tarefa in resultado
-            if filtros.titulo.casefold() in tarefa.titulo.casefold()
-        ]
-
-    # FILTRO POR PERÍODO
-    if filtros.data_inicio is not None:
-        resultado = [
-            tarefa
-            for tarefa in resultado
-            if tarefa.data_criacao.date() >= filtros.data_inicio
-        ]
-
-    if filtros.data_fim is not None:
-        resultado = [
-            tarefa
-            for tarefa in resultado
-            if tarefa.data_criacao.date() <= filtros.data_fim
-        ]
-
-    # ORDENAÇÃO
-    resultado.sort(
-        key=lambda tarefa: getattr(tarefa, filtros.ordenar_por),
-        reverse=(filtros.ordem == "desc"),
-    )
-
-    # PAGINAÇÃO
-    total = len(resultado)
-
-    inicio = (filtros.pagina - 1) * filtros.limite
-    fim = inicio + filtros.limite
-
-    tarefas_paginadas = resultado[inicio:fim]
+    async with sessao.begin():
+        modelos, total = await repositorio.listar(
+            filtros,
+            deslocamento,
+            filtros.limite,
+        )
 
     return TarefaListResponse(
         pagina=filtros.pagina,
         limite=filtros.limite,
         total=total,
         total_paginas=_calcular_total_paginas(total, filtros.limite),
-        tarefas=tarefas_paginadas,
+        tarefas=[Tarefa.model_validate(modelo) for modelo in modelos],
     )
 
 
-def buscar_tarefa(tarefa_id: int) -> Tarefa:
+async def buscar_tarefa(sessao: AsyncSession, tarefa_id: int) -> Tarefa:
     """Busca uma tarefa pelo identificador.
 
     Args:
+        sessao: Sessão assíncrona da requisição.
         tarefa_id: Identificador único da tarefa.
 
     Returns:
-        Tarefa: Objeto correspondente à tarefa encontrada.
+        Tarefa: Tarefa encontrada.
 
     Raises:
         TarefaNaoEncontradaError: Quando a tarefa não existe.
     """
-    for tarefa in tarefas:
-        if tarefa.id == tarefa_id:
-            return tarefa
+    repositorio = TarefaRepository(sessao)
 
-    raise TarefaNaoEncontradaError()
+    async with sessao.begin():
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+
+    return Tarefa.model_validate(modelo)
 
 
-def criar_tarefa(dados: TarefaCreate) -> Tarefa:
-    """Cadastra uma nova tarefa pendente.
-
-    Gera um identificador sequencial e registra as datas de criação e de
-    atualização com o instante da operação.
+async def criar_tarefa(sessao: AsyncSession, dados: TarefaCreate) -> Tarefa:
+    """Cadastra uma nova tarefa pendente no banco de dados.
 
     Args:
+        sessao: Sessão assíncrona da requisição.
         dados: Dados validados de criação da tarefa.
 
     Returns:
-        Tarefa: Tarefa recém-cadastrada.
+        Tarefa: Tarefa recém-cadastrada, com identificador e datas gerados.
 
     Notes:
-        O identificador é controlado pela variável ``proximo_id``, que é
-        reiniciada entre os testes pela fixture de limpeza do armazenamento.
+        A transação é confirmada ao final do bloco ``async with``. Em caso de
+        erro, o ``rollback`` é feito automaticamente.
     """
-    global proximo_id
-
-    agora = datetime.now()
-
-    nova_tarefa = Tarefa(
-        id=proximo_id,
+    agora = datetime.now(UTC)
+    modelo = TarefaModel(
         titulo=dados.titulo,
         descricao=dados.descricao,
         concluida=False,
-        tags=dados.tags,
+        tags=list(dados.tags),
         data_criacao=agora,
         data_atualizacao=agora,
     )
+    repositorio = TarefaRepository(sessao)
 
-    tarefas.append(nova_tarefa)
-    proximo_id += 1
+    async with sessao.begin():
+        modelo = await repositorio.criar(modelo)
 
-    return nova_tarefa
+    return Tarefa.model_validate(modelo)
 
 
-def atualizar_tarefa(tarefa_id: int, dados: TarefaUpdate) -> Tarefa:
+async def atualizar_tarefa(
+    sessao: AsyncSession,
+    tarefa_id: int,
+    dados: TarefaUpdate,
+) -> Tarefa:
     """Atualiza integralmente uma tarefa existente (PUT).
 
     Substitui os dados editáveis pela versão enviada, preserva a data de
     criação e renova a data de atualização.
 
     Args:
+        sessao: Sessão assíncrona da requisição.
         tarefa_id: Identificador único da tarefa.
         dados: Dados completos da tarefa.
 
@@ -173,29 +131,32 @@ def atualizar_tarefa(tarefa_id: int, dados: TarefaUpdate) -> Tarefa:
     Raises:
         TarefaNaoEncontradaError: Quando a tarefa não existe.
     """
-    tarefa = buscar_tarefa(tarefa_id)
+    repositorio = TarefaRepository(sessao)
 
-    tarefa_atualizada = Tarefa(
-        id=tarefa.id,
-        titulo=dados.titulo,
-        descricao=dados.descricao,
-        concluida=dados.concluida,
-        tags=dados.tags,
-        data_criacao=tarefa.data_criacao,
-        data_atualizacao=datetime.now(),
-    )
+    async with sessao.begin():
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+        modelo.titulo = dados.titulo
+        modelo.descricao = dados.descricao
+        modelo.concluida = dados.concluida
+        modelo.tags = list(dados.tags)
+        modelo.data_atualizacao = datetime.now(UTC)
+        await repositorio.salvar(modelo)
 
-    _substituir_tarefa(tarefa_atualizada)
-    return tarefa_atualizada
+    return Tarefa.model_validate(modelo)
 
 
-def atualizar_parcialmente_tarefa(tarefa_id: int, dados: TarefaPatch) -> Tarefa:
+async def atualizar_parcialmente_tarefa(
+    sessao: AsyncSession,
+    tarefa_id: int,
+    dados: TarefaPatch,
+) -> Tarefa:
     """Atualiza apenas os campos informados de uma tarefa existente (PATCH).
 
-    Campos omitidos no corpo da requisição permanecem inalterados. A data de
-    criação é preservada e a data de atualização é renovada.
+    Campos omitidos permanecem inalterados. A data de criação é preservada e a
+    data de atualização é renovada.
 
     Args:
+        sessao: Sessão assíncrona da requisição.
         tarefa_id: Identificador único da tarefa.
         dados: Campos a alterar, já validados.
 
@@ -210,32 +171,56 @@ def atualizar_parcialmente_tarefa(tarefa_id: int, dados: TarefaPatch) -> Tarefa:
         efetivamente enviados sejam aplicados. As regras de nulabilidade e de
         corpo vazio ficam a cargo de :class:`~app.schemas.tarefa.TarefaPatch`.
     """
-    tarefa = buscar_tarefa(tarefa_id)
-
     alteracoes = dados.model_dump(exclude_unset=True)
-    tarefa_atualizada = tarefa.model_copy(
-        update={**alteracoes, "data_atualizacao": datetime.now()}
-    )
+    repositorio = TarefaRepository(sessao)
 
-    _substituir_tarefa(tarefa_atualizada)
-    return tarefa_atualizada
+    async with sessao.begin():
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+        for campo, valor in alteracoes.items():
+            setattr(modelo, campo, valor)
+        modelo.data_atualizacao = datetime.now(UTC)
+        await repositorio.salvar(modelo)
+
+    return Tarefa.model_validate(modelo)
 
 
-def excluir_tarefa(tarefa_id: int) -> None:
+async def excluir_tarefa(sessao: AsyncSession, tarefa_id: int) -> None:
     """Exclui fisicamente uma tarefa existente.
 
     Args:
+        sessao: Sessão assíncrona da requisição.
         tarefa_id: Identificador único da tarefa.
 
     Raises:
         TarefaNaoEncontradaError: Quando a tarefa não existe.
     """
-    for indice, tarefa in enumerate(tarefas):
-        if tarefa.id == tarefa_id:
-            tarefas.pop(indice)
-            return
+    repositorio = TarefaRepository(sessao)
 
-    raise TarefaNaoEncontradaError()
+    async with sessao.begin():
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+        await repositorio.remover(modelo)
+
+
+async def _buscar_modelo_ou_erro(
+    repositorio: TarefaRepository,
+    tarefa_id: int,
+) -> TarefaModel:
+    """Obtém o modelo ORM ou levanta o erro de domínio de recurso inexistente.
+
+    Args:
+        repositorio: Repositório de tarefas da requisição.
+        tarefa_id: Identificador único da tarefa.
+
+    Returns:
+        TarefaModel: Modelo encontrado.
+
+    Raises:
+        TarefaNaoEncontradaError: Quando o repositório não encontra a tarefa.
+    """
+    modelo = await repositorio.buscar_por_id(tarefa_id)
+    if modelo is None:
+        raise TarefaNaoEncontradaError()
+    return modelo
 
 
 def _calcular_total_paginas(total: int, limite: int) -> int:
@@ -251,20 +236,3 @@ def _calcular_total_paginas(total: int, limite: int) -> int:
     if total == 0:
         return 0
     return math.ceil(total / limite)
-
-
-def _substituir_tarefa(tarefa_atualizada: Tarefa) -> None:
-    """Substitui a tarefa de mesmo identificador na lista em memória.
-
-    Args:
-        tarefa_atualizada: Nova versão da tarefa.
-
-    Raises:
-        TarefaNaoEncontradaError: Quando não há tarefa com o identificador.
-    """
-    for indice, tarefa in enumerate(tarefas):
-        if tarefa.id == tarefa_atualizada.id:
-            tarefas[indice] = tarefa_atualizada
-            return
-
-    raise TarefaNaoEncontradaError()

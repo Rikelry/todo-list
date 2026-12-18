@@ -8,6 +8,9 @@ partir dos schemas Pydantic e das rotas declaradas:
 - ReDoc: ``/redoc``
 - Especificação OpenAPI (JSON): ``/openapi.json``
 
+As tarefas são persistidas em PostgreSQL via SQLAlchemy assíncrono. As datas
+``data_criacao`` e ``data_atualizacao`` são registradas em UTC (``timestamptz``).
+
 Endpoints
 ---------
 
