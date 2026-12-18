@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_excluir_tarefa_existente(client):
     criacao = client.post("/tarefas", json={"titulo": "Tarefa para excluir"})
 

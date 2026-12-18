@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_buscar_tarefa_existente(client):
     criacao = client.post(
         "/tarefas",

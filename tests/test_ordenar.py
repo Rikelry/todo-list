@@ -1,3 +1,8 @@
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 def test_ordenar_por_data_criacao_crescente(client):
     client.post("/tarefas", json={"titulo": "Tarefa A"})
     client.post("/tarefas", json={"titulo": "Tarefa B"})
