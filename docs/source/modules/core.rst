@@ -17,3 +17,12 @@ Componentes centrais (``app.core``)
 
 .. automodule:: app.core.logging
    :members:
+
+.. automodule:: app.core.middleware
+   :members:
+
+.. automodule:: app.core.rate_limit
+   :members:
+
+.. automodule:: app.core.security
+   :members:

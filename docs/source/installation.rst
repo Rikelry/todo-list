@@ -9,6 +9,8 @@ Pré-requisitos
 - Docker Engine com o plugin Docker Compose para o PostgreSQL local e de
   testes (ou um PostgreSQL 17 acessível com as mesmas variáveis).
 
+Para executar a API também em contêiner, consulte :doc:`deployment`.
+
 Configuração do ambiente
 ------------------------
 
