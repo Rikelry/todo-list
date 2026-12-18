@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
 from app.api.routes.tarefas import router as tarefas_router
 from app.core.handlers import register_exception_handlers
@@ -34,7 +35,7 @@ def create_app() -> FastAPI:
     """Cria e configura a aplicação FastAPI.
 
     Configura o logging, registra os handlers globais de exceção, inclui os
-    roteadores de tarefas e de healthcheck e declara a rota raiz de
+    roteadores de autenticação, tarefas e healthcheck e declara a rota raiz de
     boas-vindas.
 
     Returns:
@@ -50,12 +51,13 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title="To-Do List API",
         description="API REST para gerenciamento de tarefas",
-        version="0.3.0",
+        version="0.4.0",
         lifespan=lifespan,
     )
 
     register_exception_handlers(application)
     application.include_router(health_router)
+    application.include_router(auth_router)
     application.include_router(tarefas_router)
 
     @application.get(

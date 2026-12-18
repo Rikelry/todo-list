@@ -1,7 +1,8 @@
 """Regras de negócio das tarefas com persistência em PostgreSQL.
 
 Os services orquestram o repositório, delimitam transações e sinalizam erros
-de domínio. Toda consulta SQL fica restrita à camada de repositórios.
+de domínio. Toda operação é isolada pelo usuário autenticado; consultas SQL
+ficam restritas à camada de repositórios.
 """
 
 import math
@@ -24,20 +25,23 @@ from app.schemas.tarefa import (
 
 async def listar_tarefas(
     sessao: AsyncSession,
+    usuario_id: int,
     filtros: TarefaFiltros,
 ) -> TarefaListResponse:
-    """Lista tarefas aplicando filtros, ordenação e paginação.
+    """Lista tarefas do usuário aplicando filtros, ordenação e paginação.
 
-    Os filtros são combinados pelo repositório; o service calcula o
-    deslocamento e o total de páginas e converte os modelos ORM em schemas de
-    resposta.
+    Os filtros são combinados pelo repositório com o escopo de proprietário; o
+    service calcula o deslocamento e o total de páginas e converte os modelos
+    ORM em schemas de resposta.
 
     Args:
         sessao: Sessão assíncrona da requisição.
+        usuario_id: Identificador do usuário autenticado.
         filtros: Filtros, ordenação e paginação já validados.
 
     Returns:
-        TarefaListResponse: Metadados de paginação e tarefas da página.
+        TarefaListResponse: Metadados de paginação e tarefas do usuário na
+        página.
     """
     repositorio = TarefaRepository(sessao)
     deslocamento = (filtros.pagina - 1) * filtros.limite
@@ -45,6 +49,7 @@ async def listar_tarefas(
     async with sessao.begin():
         modelos, total = await repositorio.listar(
             filtros,
+            usuario_id,
             deslocamento,
             filtros.limite,
         )
@@ -58,32 +63,43 @@ async def listar_tarefas(
     )
 
 
-async def buscar_tarefa(sessao: AsyncSession, tarefa_id: int) -> Tarefa:
-    """Busca uma tarefa pelo identificador.
+async def buscar_tarefa(
+    sessao: AsyncSession,
+    usuario_id: int,
+    tarefa_id: int,
+) -> Tarefa:
+    """Busca uma tarefa do usuário pelo identificador.
 
     Args:
         sessao: Sessão assíncrona da requisição.
+        usuario_id: Identificador do usuário autenticado.
         tarefa_id: Identificador único da tarefa.
 
     Returns:
         Tarefa: Tarefa encontrada.
 
     Raises:
-        TarefaNaoEncontradaError: Quando a tarefa não existe.
+        TarefaNaoEncontradaError: Quando a tarefa não existe ou pertence a
+            outro usuário.
     """
     repositorio = TarefaRepository(sessao)
 
     async with sessao.begin():
-        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id, usuario_id)
 
     return Tarefa.model_validate(modelo)
 
 
-async def criar_tarefa(sessao: AsyncSession, dados: TarefaCreate) -> Tarefa:
-    """Cadastra uma nova tarefa pendente no banco de dados.
+async def criar_tarefa(
+    sessao: AsyncSession,
+    usuario_id: int,
+    dados: TarefaCreate,
+) -> Tarefa:
+    """Cadastra uma nova tarefa pendente para o usuário autenticado.
 
     Args:
         sessao: Sessão assíncrona da requisição.
+        usuario_id: Identificador do usuário proprietário.
         dados: Dados validados de criação da tarefa.
 
     Returns:
@@ -95,6 +111,7 @@ async def criar_tarefa(sessao: AsyncSession, dados: TarefaCreate) -> Tarefa:
     """
     agora = datetime.now(UTC)
     modelo = TarefaModel(
+        usuario_id=usuario_id,
         titulo=dados.titulo,
         descricao=dados.descricao,
         concluida=False,
@@ -112,16 +129,18 @@ async def criar_tarefa(sessao: AsyncSession, dados: TarefaCreate) -> Tarefa:
 
 async def atualizar_tarefa(
     sessao: AsyncSession,
+    usuario_id: int,
     tarefa_id: int,
     dados: TarefaUpdate,
 ) -> Tarefa:
-    """Atualiza integralmente uma tarefa existente (PUT).
+    """Atualiza integralmente uma tarefa existente do usuário (PUT).
 
     Substitui os dados editáveis pela versão enviada, preserva a data de
     criação e renova a data de atualização.
 
     Args:
         sessao: Sessão assíncrona da requisição.
+        usuario_id: Identificador do usuário autenticado.
         tarefa_id: Identificador único da tarefa.
         dados: Dados completos da tarefa.
 
@@ -129,12 +148,13 @@ async def atualizar_tarefa(
         Tarefa: Tarefa atualizada.
 
     Raises:
-        TarefaNaoEncontradaError: Quando a tarefa não existe.
+        TarefaNaoEncontradaError: Quando a tarefa não existe ou pertence a
+            outro usuário.
     """
     repositorio = TarefaRepository(sessao)
 
     async with sessao.begin():
-        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id, usuario_id)
         modelo.titulo = dados.titulo
         modelo.descricao = dados.descricao
         modelo.concluida = dados.concluida
@@ -147,6 +167,7 @@ async def atualizar_tarefa(
 
 async def atualizar_parcialmente_tarefa(
     sessao: AsyncSession,
+    usuario_id: int,
     tarefa_id: int,
     dados: TarefaPatch,
 ) -> Tarefa:
@@ -157,6 +178,7 @@ async def atualizar_parcialmente_tarefa(
 
     Args:
         sessao: Sessão assíncrona da requisição.
+        usuario_id: Identificador do usuário autenticado.
         tarefa_id: Identificador único da tarefa.
         dados: Campos a alterar, já validados.
 
@@ -164,7 +186,8 @@ async def atualizar_parcialmente_tarefa(
         Tarefa: Tarefa atualizada.
 
     Raises:
-        TarefaNaoEncontradaError: Quando a tarefa não existe.
+        TarefaNaoEncontradaError: Quando a tarefa não existe ou pertence a
+            outro usuário.
 
     Notes:
         ``model_dump(exclude_unset=True)`` garante que apenas os campos
@@ -175,7 +198,7 @@ async def atualizar_parcialmente_tarefa(
     repositorio = TarefaRepository(sessao)
 
     async with sessao.begin():
-        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id, usuario_id)
         for campo, valor in alteracoes.items():
             setattr(modelo, campo, valor)
         modelo.data_atualizacao = datetime.now(UTC)
@@ -184,40 +207,49 @@ async def atualizar_parcialmente_tarefa(
     return Tarefa.model_validate(modelo)
 
 
-async def excluir_tarefa(sessao: AsyncSession, tarefa_id: int) -> None:
-    """Exclui fisicamente uma tarefa existente.
+async def excluir_tarefa(
+    sessao: AsyncSession,
+    usuario_id: int,
+    tarefa_id: int,
+) -> None:
+    """Exclui fisicamente uma tarefa existente do usuário.
 
     Args:
         sessao: Sessão assíncrona da requisição.
+        usuario_id: Identificador do usuário autenticado.
         tarefa_id: Identificador único da tarefa.
 
     Raises:
-        TarefaNaoEncontradaError: Quando a tarefa não existe.
+        TarefaNaoEncontradaError: Quando a tarefa não existe ou pertence a
+            outro usuário.
     """
     repositorio = TarefaRepository(sessao)
 
     async with sessao.begin():
-        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id)
+        modelo = await _buscar_modelo_ou_erro(repositorio, tarefa_id, usuario_id)
         await repositorio.remover(modelo)
 
 
 async def _buscar_modelo_ou_erro(
     repositorio: TarefaRepository,
     tarefa_id: int,
+    usuario_id: int,
 ) -> TarefaModel:
     """Obtém o modelo ORM ou levanta o erro de domínio de recurso inexistente.
 
     Args:
         repositorio: Repositório de tarefas da requisição.
         tarefa_id: Identificador único da tarefa.
+        usuario_id: Identificador do usuário proprietário.
 
     Returns:
         TarefaModel: Modelo encontrado.
 
     Raises:
-        TarefaNaoEncontradaError: Quando o repositório não encontra a tarefa.
+        TarefaNaoEncontradaError: Quando o repositório não encontra a tarefa
+            para o usuário autenticado.
     """
-    modelo = await repositorio.buscar_por_id(tarefa_id)
+    modelo = await repositorio.buscar_por_id(tarefa_id, usuario_id)
     if modelo is None:
         raise TarefaNaoEncontradaError()
     return modelo

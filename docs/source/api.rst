@@ -26,6 +26,18 @@ Endpoints
    * - GET
      - ``/health``
      - Verifica se a aplicação está no ar (``{"status": "ok"}``)
+   * - POST
+     - ``/auth/registrar``
+     - Cadastra um usuário (e-mail único, senha protegida por Argon2)
+   * - POST
+     - ``/auth/entrar``
+     - Autentica e emite Access/Refresh Tokens
+   * - POST
+     - ``/auth/renovar``
+     - Rotaciona o par de tokens
+   * - POST
+     - ``/auth/sair``
+     - Encerra a sessão revogando o Refresh Token
    * - GET
      - ``/tarefas``
      - Lista tarefas com filtros, ordenação e paginação
@@ -65,6 +77,29 @@ Códigos HTTP
      - Dados, parâmetros ou corpo do PATCH inválidos
    * - ``500``
      - Erro interno inesperado, sem exposição de detalhes técnicos
+   * - ``401``
+     - Requisição sem credenciais Bearer ou token inválido/expirado
+   * - ``409``
+     - E-mail já cadastrado
+
+Autenticação
+------------
+
+As rotas ``/auth`` implementam cadastro, login, renovação de tokens e
+logout. Requisições de autenticação usam o e-mail normalizado como
+identificador; senhas seguem o contrato do schema de entrada (8 a 128
+caracteres) e são armazenadas apenas como hash Argon2.
+
+- ``POST /auth/registrar`` responde ``201`` com o usuário público (sem
+  senhas, hashes ou tokens).
+- ``POST /auth/entrar`` e ``POST /auth/renovar`` respondem com o par de
+  tokens e ``token_type: "bearer"``. O Refresh Token é persistido apenas
+  como hash SHA-256; a rotação usa ``SELECT ... FOR UPDATE`` e a reutilização
+  de um Refresh Token revogado revoga todos os tokens ativos do usuário.
+- ``POST /auth/sair`` responde ``204`` e revoga o Refresh Token; o Access
+  Token permanece válido até a expiração curta.
+- Todas as rotas de tarefas exigem o cabeçalho ``Authorization: Bearer
+  <access_token>``.
 
 Atualização parcial (PATCH)
 ---------------------------

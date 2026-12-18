@@ -2,17 +2,28 @@
 
 import pytest
 from app.core.config import Settings, get_settings
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 pytestmark = pytest.mark.unit
 
+_SECRET_TESTE = "chave-secreta-de-teste-com-mais-de-32-caracteres"
 
-def test_settings_carrega_valores_do_ambiente(monkeypatch):
-    monkeypatch.setenv("ENVIRONMENT", "test")
-    monkeypatch.setenv("LOG_LEVEL", "debug")
+
+def _definir_ambiente_minimo(monkeypatch) -> None:
+    """Define as variáveis obrigatórias para instanciar ``Settings``."""
     monkeypatch.setenv(
         "DATABASE_URL", "postgresql+psycopg://usuario:senha@localhost:5432/banco"
     )
+    monkeypatch.setenv("SECRET_KEY", _SECRET_TESTE)
+
+
+def test_settings_carrega_valores_do_ambiente(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.setenv("LOG_LEVEL", "debug")
+    monkeypatch.setenv("JWT_ALGORITHM", "hs512")
+    monkeypatch.setenv("ACCESS_TOKEN_EXPIRE_MINUTES", "15")
+    monkeypatch.setenv("REFRESH_TOKEN_EXPIRE_DAYS", "3")
 
     settings = Settings(_env_file=None)
 
@@ -21,16 +32,60 @@ def test_settings_carrega_valores_do_ambiente(monkeypatch):
     assert settings.database_url == (
         "postgresql+psycopg://usuario:senha@localhost:5432/banco"
     )
+    assert isinstance(settings.secret_key, SecretStr)
+    assert settings.secret_key.get_secret_value() == _SECRET_TESTE
+    assert settings.jwt_algorithm == "HS512"
+    assert settings.access_token_expire_minutes == 15
+    assert settings.refresh_token_expire_days == 3
+
+
+def test_settings_usa_defaults_de_jwt(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.jwt_algorithm == "HS256"
+    assert settings.access_token_expire_minutes == 30
+    assert settings.refresh_token_expire_days == 7
+
+
+def test_settings_mascara_secret_key_em_representacao(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
+
+    settings = Settings(_env_file=None)
+
+    assert _SECRET_TESTE not in repr(settings)
+    assert _SECRET_TESTE not in str(settings)
 
 
 def test_settings_exige_database_url(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
 
 
+def test_settings_exige_secret_key(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_settings_rejeita_secret_key_curta(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
+    monkeypatch.setenv("SECRET_KEY", "curta-demais")
+
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(_env_file=None)
+
+    assert "pelo menos 32 caracteres" in str(exc_info.value)
+
+
 def test_settings_rejeita_url_com_driver_nao_assincrono(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
     monkeypatch.setenv(
         "DATABASE_URL", "postgresql://usuario:senha@localhost:5432/banco"
     )
@@ -42,9 +97,7 @@ def test_settings_rejeita_url_com_driver_nao_assincrono(monkeypatch):
 
 
 def test_settings_rejeita_nivel_de_log_invalido(monkeypatch):
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+psycopg://usuario:senha@localhost:5432/banco"
-    )
+    _definir_ambiente_minimo(monkeypatch)
     monkeypatch.setenv("LOG_LEVEL", "VERBOSO")
 
     with pytest.raises(ValidationError) as exc_info:
@@ -53,10 +106,31 @@ def test_settings_rejeita_nivel_de_log_invalido(monkeypatch):
     assert "Nível de logging inválido" in str(exc_info.value)
 
 
+@pytest.mark.parametrize("algoritmo", ["none", "RS256", "HS255", ""])
+def test_settings_rejeita_algoritmo_jwt_invalido(monkeypatch, algoritmo):
+    _definir_ambiente_minimo(monkeypatch)
+    monkeypatch.setenv("JWT_ALGORITHM", algoritmo)
+
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(_env_file=None)
+
+    assert "JWT_ALGORITHM inválido" in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "variavel",
+    ["ACCESS_TOKEN_EXPIRE_MINUTES", "REFRESH_TOKEN_EXPIRE_DAYS"],
+)
+def test_settings_rejeita_expiracao_nao_positiva(monkeypatch, variavel):
+    _definir_ambiente_minimo(monkeypatch)
+    monkeypatch.setenv(variavel, "0")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
 def test_get_settings_retorna_instancia_em_cache(monkeypatch):
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+psycopg://usuario:senha@localhost:5432/banco"
-    )
+    _definir_ambiente_minimo(monkeypatch)
     get_settings.cache_clear()
 
     try:

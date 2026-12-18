@@ -9,11 +9,13 @@ documentação.
 import logging
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DRIVER_POSTGRES_ASYNC = "postgresql+psycopg://"
 _NIVEIS_LOG_VALIDOS = frozenset(logging.getLevelNamesMapping())
+_ALGORITMOS_JWT_PERMITIDOS = frozenset({"HS256", "HS384", "HS512"})
+_TAMANHO_MINIMO_SECRET_KEY = 32
 
 
 class Settings(BaseSettings):
@@ -24,10 +26,14 @@ class Settings(BaseSettings):
         log_level: Nível de logging da aplicação (padrão ``"INFO"``).
         database_url: URL SQLAlchemy assíncrona do PostgreSQL, usando o driver
             ``postgresql+psycopg://``.
+        secret_key: Chave secreta usada para assinar tokens JWT.
+        jwt_algorithm: Algoritmo HMAC permitido para JWT.
+        access_token_expire_minutes: Validade do Access Token em minutos.
+        refresh_token_expire_days: Validade do Refresh Token em dias.
 
     Raises:
-        ValidationError: Quando ``DATABASE_URL`` está ausente, não usa o driver
-            assíncrono esperado ou ``LOG_LEVEL`` é inválido.
+        ValidationError: Quando alguma configuração obrigatória está ausente
+            ou possui valor inválido.
     """
 
     model_config = SettingsConfigDict(
@@ -40,6 +46,10 @@ class Settings(BaseSettings):
     environment: str = "development"
     log_level: str = "INFO"
     database_url: str = Field(..., min_length=1)
+    secret_key: SecretStr = Field(...)
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = Field(default=30, gt=0)
+    refresh_token_expire_days: int = Field(default=7, gt=0)
 
     @field_validator("log_level")
     @classmethod
@@ -81,6 +91,50 @@ class Settings(BaseSettings):
                 f"DATABASE_URL deve usar o driver assíncrono {_DRIVER_POSTGRES_ASYNC}"
             )
         return url
+
+    @field_validator("secret_key")
+    @classmethod
+    def validar_secret_key(cls, valor: SecretStr) -> SecretStr:
+        """Valida o tamanho mínimo da chave secreta JWT.
+
+        Args:
+            valor: Chave secreta recebida em ``SECRET_KEY``.
+
+        Returns:
+            SecretStr: Chave secreta preservada como valor mascarado.
+
+        Raises:
+            ValueError: Quando a chave tem menos de 32 caracteres.
+        """
+        tamanho = len(valor.get_secret_value().strip())
+        if tamanho < _TAMANHO_MINIMO_SECRET_KEY:
+            raise ValueError(
+                "SECRET_KEY deve ter pelo menos "
+                f"{_TAMANHO_MINIMO_SECRET_KEY} caracteres"
+            )
+        return valor
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def validar_jwt_algorithm(cls, valor: str) -> str:
+        """Valida o algoritmo JWT contra a allowlist de algoritmos HMAC.
+
+        Args:
+            valor: Algoritmo informado em ``JWT_ALGORITHM``.
+
+        Returns:
+            str: Algoritmo normalizado em maiúsculas.
+
+        Raises:
+            ValueError: Quando o algoritmo não é permitido.
+        """
+        algoritmo = valor.strip().upper()
+        if algoritmo not in _ALGORITMOS_JWT_PERMITIDOS:
+            permitidos = ", ".join(sorted(_ALGORITMOS_JWT_PERMITIDOS))
+            raise ValueError(
+                f"JWT_ALGORITHM inválido: {valor}. Use um de: {permitidos}"
+            )
+        return algoritmo
 
 
 @lru_cache
