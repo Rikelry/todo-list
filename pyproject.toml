@@ -1,7 +1,7 @@
 [project]
 name = "todo-list"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "API REST de gerenciamento de tarefas com FastAPI, PostgreSQL e autenticação JWT"
 readme = "README.md"
 authors = [
     { name = "Rikelry", email = "153693133+Rikelry@users.noreply.github.com" }
