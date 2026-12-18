@@ -17,8 +17,7 @@ def health_check() -> dict[str, str]:
         dict[str, str]: Objeto ``{"status": "ok"}``.
 
     Notes:
-        Nesta etapa a verificação garante apenas que a aplicação está no ar.
-        A checagem de conectividade com o banco de dados será incorporada na
-        Etapa 3, quando o PostgreSQL passar a fazer parte da aplicação.
+        A verificação continua sendo um liveness check simples do processo:
+        não consulta o banco de dados nem altera o contrato ``{"status": "ok"}``.
     """
     return {"status": "ok"}

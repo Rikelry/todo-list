@@ -1,6 +1,8 @@
 """Ponto de entrada e configuração da aplicação FastAPI."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -8,8 +10,24 @@ from app.api.routes.health import router as health_router
 from app.api.routes.tarefas import router as tarefas_router
 from app.core.handlers import register_exception_handlers
 from app.core.logging import configure_logging
+from app.database.session import dispose_engine
 
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Gerencia o ciclo de vida dos recursos da aplicação.
+
+    Yields:
+        None: Controle durante toda a vida útil da aplicação.
+
+    Notes:
+        No encerramento, descarta o pool de conexões da engine assíncrona para
+        liberar os recursos do PostgreSQL de forma ordenada.
+    """
+    yield
+    await dispose_engine()
 
 
 def create_app() -> FastAPI:
@@ -32,7 +50,8 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title="To-Do List API",
         description="API REST para gerenciamento de tarefas",
-        version="0.2.0",
+        version="0.3.0",
+        lifespan=lifespan,
     )
 
     register_exception_handlers(application)
