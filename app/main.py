@@ -4,9 +4,9 @@ import logging
 
 from fastapi import FastAPI
 
+from app.api.routes.tarefas import router as tarefas_router
 from app.core.handlers import register_exception_handlers
 from app.core.logging import configure_logging
-from app.routers.tarefas import router as tarefas_router
 
 logger = logging.getLogger(__name__)
 

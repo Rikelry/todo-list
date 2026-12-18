@@ -1,21 +1,20 @@
+"""Regras de negócio das tarefas.
+
+Nesta etapa o armazenamento é mantido em memória, no escopo do módulo. A
+partir da Etapa 3 os dados passarão a ser persistidos em PostgreSQL com
+SQLAlchemy assíncrono, preservando as regras implementadas aqui.
+"""
+
 from datetime import date, datetime
 
+from app.core.exceptions import TarefaNaoEncontradaError
 from app.schemas.tarefa import Tarefa, TarefaCreate, TarefaListResponse, TarefaUpdate
 
-# ARMAZENAMENTO EM MEMÓRIA
+# ARMAZENAMENTO EM MEMÓRIA (substituído por PostgreSQL na Etapa 3)
 tarefas: list[Tarefa] = []
 proximo_id = 1
 
 
-"""
-Descrição do módulo.
-
-:author: Rikelry
-:version: 1.0
-"""
-
-
-# OPERAÇÕES
 def listar_tarefas(
     concluida: bool | None = None,
     tag: str | None = None,
@@ -27,7 +26,32 @@ def listar_tarefas(
     data_inicio: date | None = None,
     data_fim: date | None = None,
 ) -> TarefaListResponse:
+    """Lista tarefas aplicando filtros, ordenação e paginação.
 
+    Os filtros são combinados entre si: primeiro aplica-se cada critério
+    informado, depois ordena-se o resultado e, por fim, recorta-se a página
+    solicitada.
+
+    Args:
+        concluida: Quando informado, mantém apenas tarefas com essa situação.
+        tag: Quando informado, mantém tarefas que possuam a tag, sem
+            diferenciar maiúsculas de minúsculas.
+        titulo: Quando informado, mantém tarefas cujo título contenha o trecho,
+            sem diferenciar maiúsculas de minúsculas.
+        ordenar_por: Nome do atributo usado na ordenação.
+        ordem: ``"asc"`` para crescente ou ``"desc"`` para decrescente.
+        pagina: Número da página, iniciando em ``1``.
+        limite: Quantidade máxima de tarefas por página.
+        data_inicio: Data mínima de criação das tarefas.
+        data_fim: Data máxima de criação das tarefas.
+
+    Returns:
+        TarefaListResponse: Metadados de paginação e tarefas da página.
+
+    Notes:
+        A paginação é calculada sobre a lista já filtrada e ordenada, com
+        deslocamento ``(pagina - 1) * limite``.
+    """
     resultado = tarefas.copy()
 
     # FILTRO POR SITUAÇÃO
@@ -63,7 +87,8 @@ def listar_tarefas(
 
     # ORDENAÇÃO
     resultado.sort(
-        key=lambda tarefa: getattr(tarefa, ordenar_por), reverse=(ordem == "desc")
+        key=lambda tarefa: getattr(tarefa, ordenar_por),
+        reverse=(ordem == "desc"),
     )
 
     # PAGINAÇÃO
@@ -75,19 +100,48 @@ def listar_tarefas(
     tarefas_paginadas = resultado[inicio:fim]
 
     return TarefaListResponse(
-        pagina=pagina, limite=limite, total=total, tarefas=tarefas_paginadas
+        pagina=pagina,
+        limite=limite,
+        total=total,
+        tarefas=tarefas_paginadas,
     )
 
 
-def buscar_tarefa(tarefa_id: int) -> Tarefa | None:
+def buscar_tarefa(tarefa_id: int) -> Tarefa:
+    """Busca uma tarefa pelo identificador.
+
+    Args:
+        tarefa_id: Identificador único da tarefa.
+
+    Returns:
+        Tarefa: Objeto correspondente à tarefa encontrada.
+
+    Raises:
+        TarefaNaoEncontradaError: Quando a tarefa não existe.
+    """
     for tarefa in tarefas:
         if tarefa.id == tarefa_id:
             return tarefa
 
-    return None
+    raise TarefaNaoEncontradaError()
 
 
 def criar_tarefa(dados: TarefaCreate) -> Tarefa:
+    """Cadastra uma nova tarefa pendente.
+
+    Gera um identificador sequencial e registra as datas de criação e de
+    atualização com o instante da operação.
+
+    Args:
+        dados: Dados validados de criação da tarefa.
+
+    Returns:
+        Tarefa: Tarefa recém-cadastrada.
+
+    Notes:
+        O identificador é controlado pela variável ``proximo_id``, que é
+        reiniciada entre os testes pela fixture de limpeza do armazenamento.
+    """
     global proximo_id
 
     agora = datetime.now()
@@ -108,29 +162,67 @@ def criar_tarefa(dados: TarefaCreate) -> Tarefa:
     return nova_tarefa
 
 
-def atualizar_tarefa(tarefa_id: int, dados: TarefaUpdate) -> Tarefa | None:
-    for indice, tarefa in enumerate(tarefas):
-        if tarefa.id == tarefa_id:
-            tarefa_atualizada = Tarefa(
-                id=tarefa.id,
-                titulo=dados.titulo,
-                descricao=dados.descricao,
-                concluida=dados.concluida,
-                tags=dados.tags,
-                data_criacao=tarefa.data_criacao,
-                data_atualizacao=datetime.now(),
-            )
+def atualizar_tarefa(tarefa_id: int, dados: TarefaUpdate) -> Tarefa:
+    """Atualiza integralmente uma tarefa existente (PUT).
 
-            tarefas[indice] = tarefa_atualizada
-            return tarefa_atualizada
+    Substitui os dados editáveis pela versão enviada, preserva a data de
+    criação e renova a data de atualização.
 
-    return None
+    Args:
+        tarefa_id: Identificador único da tarefa.
+        dados: Dados completos da tarefa.
+
+    Returns:
+        Tarefa: Tarefa atualizada.
+
+    Raises:
+        TarefaNaoEncontradaError: Quando a tarefa não existe.
+    """
+    tarefa = buscar_tarefa(tarefa_id)
+
+    tarefa_atualizada = Tarefa(
+        id=tarefa.id,
+        titulo=dados.titulo,
+        descricao=dados.descricao,
+        concluida=dados.concluida,
+        tags=dados.tags,
+        data_criacao=tarefa.data_criacao,
+        data_atualizacao=datetime.now(),
+    )
+
+    _substituir_tarefa(tarefa_atualizada)
+    return tarefa_atualizada
 
 
-def excluir_tarefa(tarefa_id: int) -> bool:
+def excluir_tarefa(tarefa_id: int) -> None:
+    """Exclui fisicamente uma tarefa existente.
+
+    Args:
+        tarefa_id: Identificador único da tarefa.
+
+    Raises:
+        TarefaNaoEncontradaError: Quando a tarefa não existe.
+    """
     for indice, tarefa in enumerate(tarefas):
         if tarefa.id == tarefa_id:
             tarefas.pop(indice)
-            return True
+            return
 
-    return False
+    raise TarefaNaoEncontradaError()
+
+
+def _substituir_tarefa(tarefa_atualizada: Tarefa) -> None:
+    """Substitui a tarefa de mesmo identificador na lista em memória.
+
+    Args:
+        tarefa_atualizada: Nova versão da tarefa.
+
+    Raises:
+        TarefaNaoEncontradaError: Quando não há tarefa com o identificador.
+    """
+    for indice, tarefa in enumerate(tarefas):
+        if tarefa.id == tarefa_atualizada.id:
+            tarefas[indice] = tarefa_atualizada
+            return
+
+    raise TarefaNaoEncontradaError()
