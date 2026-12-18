@@ -1,7 +1,7 @@
 def test_combinar_filtros_concluida_e_tag(client):
     client.post(
         "/tarefas",
-        json={"titulo": "Estudar Python", "concluida": False, "tags": ["python"]},
+        json={"titulo": "Estudar Python", "tags": ["python"]},
     )
 
     tarefa_concluida = client.post(
@@ -21,7 +21,7 @@ def test_combinar_filtros_concluida_e_tag(client):
     )
     client.post(
         "/tarefas",
-        json={"titulo": "Estudar Java", "concluida": False, "tags": ["java"]},
+        json={"titulo": "Estudar Java", "tags": ["java"]},
     )
 
     resposta = client.get("/tarefas?concluida=false&tag=python")

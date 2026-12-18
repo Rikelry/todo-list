@@ -5,27 +5,25 @@ partir da Etapa 3 os dados passarão a ser persistidos em PostgreSQL com
 SQLAlchemy assíncrono, preservando as regras implementadas aqui.
 """
 
-from datetime import date, datetime
+import math
+from datetime import datetime
 
 from app.core.exceptions import TarefaNaoEncontradaError
-from app.schemas.tarefa import Tarefa, TarefaCreate, TarefaListResponse, TarefaUpdate
+from app.schemas.tarefa import (
+    Tarefa,
+    TarefaCreate,
+    TarefaFiltros,
+    TarefaListResponse,
+    TarefaPatch,
+    TarefaUpdate,
+)
 
 # ARMAZENAMENTO EM MEMÓRIA (substituído por PostgreSQL na Etapa 3)
 tarefas: list[Tarefa] = []
 proximo_id = 1
 
 
-def listar_tarefas(
-    concluida: bool | None = None,
-    tag: str | None = None,
-    titulo: str | None = None,
-    ordenar_por: str = "id",
-    ordem: str = "asc",
-    pagina: int = 1,
-    limite: int = 10,
-    data_inicio: date | None = None,
-    data_fim: date | None = None,
-) -> TarefaListResponse:
+def listar_tarefas(filtros: TarefaFiltros) -> TarefaListResponse:
     """Lista tarefas aplicando filtros, ordenação e paginação.
 
     Os filtros são combinados entre si: primeiro aplica-se cada critério
@@ -33,17 +31,7 @@ def listar_tarefas(
     solicitada.
 
     Args:
-        concluida: Quando informado, mantém apenas tarefas com essa situação.
-        tag: Quando informado, mantém tarefas que possuam a tag, sem
-            diferenciar maiúsculas de minúsculas.
-        titulo: Quando informado, mantém tarefas cujo título contenha o trecho,
-            sem diferenciar maiúsculas de minúsculas.
-        ordenar_por: Nome do atributo usado na ordenação.
-        ordem: ``"asc"`` para crescente ou ``"desc"`` para decrescente.
-        pagina: Número da página, iniciando em ``1``.
-        limite: Quantidade máxima de tarefas por página.
-        data_inicio: Data mínima de criação das tarefas.
-        data_fim: Data máxima de criação das tarefas.
+        filtros: Filtros, ordenação e paginação já validados.
 
     Returns:
         TarefaListResponse: Metadados de paginação e tarefas da página.
@@ -55,54 +43,61 @@ def listar_tarefas(
     resultado = tarefas.copy()
 
     # FILTRO POR SITUAÇÃO
-    if concluida is not None:
-        resultado = [tarefa for tarefa in resultado if tarefa.concluida == concluida]
+    if filtros.concluida is not None:
+        resultado = [
+            tarefa for tarefa in resultado if tarefa.concluida == filtros.concluida
+        ]
 
     # FILTRO POR TAG
-    if tag is not None:
+    if filtros.tag is not None:
         resultado = [
             tarefa
             for tarefa in resultado
-            if any(tag.casefold() == item.casefold() for item in tarefa.tags)
+            if any(filtros.tag.casefold() == item.casefold() for item in tarefa.tags)
         ]
 
     # FILTRO POR TÍTULO
-    if titulo is not None:
+    if filtros.titulo is not None:
         resultado = [
             tarefa
             for tarefa in resultado
-            if titulo.casefold() in tarefa.titulo.casefold()
+            if filtros.titulo.casefold() in tarefa.titulo.casefold()
         ]
 
     # FILTRO POR PERÍODO
-    if data_inicio is not None:
+    if filtros.data_inicio is not None:
         resultado = [
-            tarefa for tarefa in resultado if tarefa.data_criacao.date() >= data_inicio
+            tarefa
+            for tarefa in resultado
+            if tarefa.data_criacao.date() >= filtros.data_inicio
         ]
 
-    if data_fim is not None:
+    if filtros.data_fim is not None:
         resultado = [
-            tarefa for tarefa in resultado if tarefa.data_criacao.date() <= data_fim
+            tarefa
+            for tarefa in resultado
+            if tarefa.data_criacao.date() <= filtros.data_fim
         ]
 
     # ORDENAÇÃO
     resultado.sort(
-        key=lambda tarefa: getattr(tarefa, ordenar_por),
-        reverse=(ordem == "desc"),
+        key=lambda tarefa: getattr(tarefa, filtros.ordenar_por),
+        reverse=(filtros.ordem == "desc"),
     )
 
     # PAGINAÇÃO
     total = len(resultado)
 
-    inicio = (pagina - 1) * limite
-    fim = inicio + limite
+    inicio = (filtros.pagina - 1) * filtros.limite
+    fim = inicio + filtros.limite
 
     tarefas_paginadas = resultado[inicio:fim]
 
     return TarefaListResponse(
-        pagina=pagina,
-        limite=limite,
+        pagina=filtros.pagina,
+        limite=filtros.limite,
         total=total,
+        total_paginas=_calcular_total_paginas(total, filtros.limite),
         tarefas=tarefas_paginadas,
     )
 
@@ -194,6 +189,38 @@ def atualizar_tarefa(tarefa_id: int, dados: TarefaUpdate) -> Tarefa:
     return tarefa_atualizada
 
 
+def atualizar_parcialmente_tarefa(tarefa_id: int, dados: TarefaPatch) -> Tarefa:
+    """Atualiza apenas os campos informados de uma tarefa existente (PATCH).
+
+    Campos omitidos no corpo da requisição permanecem inalterados. A data de
+    criação é preservada e a data de atualização é renovada.
+
+    Args:
+        tarefa_id: Identificador único da tarefa.
+        dados: Campos a alterar, já validados.
+
+    Returns:
+        Tarefa: Tarefa atualizada.
+
+    Raises:
+        TarefaNaoEncontradaError: Quando a tarefa não existe.
+
+    Notes:
+        ``model_dump(exclude_unset=True)`` garante que apenas os campos
+        efetivamente enviados sejam aplicados. As regras de nulabilidade e de
+        corpo vazio ficam a cargo de :class:`~app.schemas.tarefa.TarefaPatch`.
+    """
+    tarefa = buscar_tarefa(tarefa_id)
+
+    alteracoes = dados.model_dump(exclude_unset=True)
+    tarefa_atualizada = tarefa.model_copy(
+        update={**alteracoes, "data_atualizacao": datetime.now()}
+    )
+
+    _substituir_tarefa(tarefa_atualizada)
+    return tarefa_atualizada
+
+
 def excluir_tarefa(tarefa_id: int) -> None:
     """Exclui fisicamente uma tarefa existente.
 
@@ -209,6 +236,21 @@ def excluir_tarefa(tarefa_id: int) -> None:
             return
 
     raise TarefaNaoEncontradaError()
+
+
+def _calcular_total_paginas(total: int, limite: int) -> int:
+    """Calcula o número de páginas de uma listagem.
+
+    Args:
+        total: Quantidade total de itens após os filtros.
+        limite: Quantidade máxima de itens por página.
+
+    Returns:
+        int: Total de páginas; ``0`` quando não há itens.
+    """
+    if total == 0:
+        return 0
+    return math.ceil(total / limite)
 
 
 def _substituir_tarefa(tarefa_atualizada: Tarefa) -> None:

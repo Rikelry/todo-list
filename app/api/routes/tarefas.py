@@ -1,11 +1,17 @@
 """Rotas REST de gerenciamento de tarefas."""
 
-from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Response, status
 
-from app.schemas.tarefa import Tarefa, TarefaCreate, TarefaListResponse, TarefaUpdate
+from app.schemas.tarefa import (
+    Tarefa,
+    TarefaCreate,
+    TarefaFiltros,
+    TarefaListResponse,
+    TarefaPatch,
+    TarefaUpdate,
+)
 from app.services import tarefa as tarefa_service
 
 router = APIRouter(prefix="/tarefas", tags=["tarefas"])
@@ -15,55 +21,24 @@ RESPOSTA_TAREFA_NAO_ENCONTRADA = {404: {"description": "Tarefa não encontrada"}
 
 
 @router.get("", response_model=TarefaListResponse, summary="Lista tarefas")
-def listar_tarefas(
-    concluida: bool | None = None,
-    tag: str | None = None,
-    titulo: str | None = None,
-    ordenar_por: Literal["id", "titulo", "data_criacao", "data_atualizacao"] = Query(
-        default="id"
-    ),
-    ordem: Literal["asc", "desc"] = Query(default="asc"),
-    pagina: int = Query(default=1, ge=1),
-    limite: int = Query(default=10, ge=1, le=100),
-    data_inicio: date | None = None,
-    data_fim: date | None = None,
-) -> TarefaListResponse:
+def listar_tarefas(filtros: Annotated[TarefaFiltros, Query()]) -> TarefaListResponse:
     """Lista tarefas com filtros, ordenação e paginação.
 
     Todos os filtros são opcionais e podem ser combinados na mesma consulta.
 
     Args:
-        concluida: Filtra pela situação da tarefa (concluída ou pendente).
-        tag: Filtra tarefas que possuam a tag informada, sem diferenciar
-            maiúsculas de minúsculas.
-        titulo: Busca tarefas cujo título contenha o trecho informado, sem
-            diferenciar maiúsculas de minúsculas.
-        ordenar_por: Campo utilizado para ordenar os resultados.
-        ordem: Direção da ordenação (``"asc"`` ou ``"desc"``).
-        pagina: Número da página, iniciando em ``1``.
-        limite: Quantidade máxima de tarefas por página (1 a 100).
-        data_inicio: Data mínima de criação das tarefas.
-        data_fim: Data máxima de criação das tarefas.
+        filtros: Filtros, ordenação e paginação validados pelo Pydantic e
+            recebidos como parâmetros de consulta.
 
     Returns:
-        TarefaListResponse: Metadados de paginação e lista de tarefas da página
-        solicitada.
+        TarefaListResponse: Metadados de paginação (incluindo o total de
+        páginas) e as tarefas da página solicitada.
 
     Raises:
-        RequestValidationError: Quando algum parâmetro possui valor inválido
-            (respondido como ``422``).
+        RequestValidationError: Quando algum parâmetro é inválido, incluindo
+            ``data_inicio`` posterior a ``data_fim`` (respondido como ``422``).
     """
-    return tarefa_service.listar_tarefas(
-        concluida=concluida,
-        tag=tag,
-        titulo=titulo,
-        ordenar_por=ordenar_por,
-        ordem=ordem,
-        pagina=pagina,
-        limite=limite,
-        data_inicio=data_inicio,
-        data_fim=data_fim,
-    )
+    return tarefa_service.listar_tarefas(filtros)
 
 
 @router.get(
@@ -132,6 +107,33 @@ def atualizar_tarefa(tarefa_id: TarefaId, dados: TarefaUpdate) -> Tarefa:
             handler global em resposta ``404``.
     """
     return tarefa_service.atualizar_tarefa(tarefa_id, dados)
+
+
+@router.patch(
+    "/{tarefa_id}",
+    response_model=Tarefa,
+    summary="Atualiza parcialmente uma tarefa",
+    responses=RESPOSTA_TAREFA_NAO_ENCONTRADA,
+)
+def atualizar_parcialmente_tarefa(tarefa_id: TarefaId, dados: TarefaPatch) -> Tarefa:
+    """Atualiza apenas os campos informados de uma tarefa existente.
+
+    Campos omitidos não são alterados. A data de criação é preservada e a
+    data de atualização é renovada.
+
+    Args:
+        tarefa_id: Identificador único da tarefa.
+        dados: Campos a alterar; exige ao menos um campo e rejeita ``null``
+            em campos não anuláveis.
+
+    Returns:
+        Tarefa: Tarefa atualizada.
+
+    Raises:
+        TarefaNaoEncontradaError: Quando a tarefa não existe, convertida pelo
+            handler global em resposta ``404``.
+    """
+    return tarefa_service.atualizar_parcialmente_tarefa(tarefa_id, dados)
 
 
 @router.delete(
