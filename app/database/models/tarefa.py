@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, func, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,6 +14,7 @@ class TarefaModel(Base):
 
     Attributes:
         id: Identificador único gerado pelo banco.
+        usuario_id: Usuário proprietário da tarefa.
         titulo: Título da tarefa (até 100 caracteres).
         descricao: Descrição da tarefa (até 500 caracteres; padrão vazio).
         concluida: Situação da tarefa (padrão ``False``).
@@ -30,6 +31,11 @@ class TarefaModel(Base):
     __tablename__ = "tarefas"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     titulo: Mapped[str] = mapped_column(String(100), nullable=False)
     descricao: Mapped[str] = mapped_column(
         String(500),

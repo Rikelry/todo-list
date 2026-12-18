@@ -2,7 +2,7 @@
 
 Concentra apenas consultas e operações de banco de dados. Regras de negócio,
 validações de entrada e tratamento de recursos inexistentes pertencem aos
-services.
+services. Todas as operações são isoladas pelo ``usuario_id`` proprietário.
 """
 
 from datetime import UTC, datetime, time, timedelta
@@ -37,7 +37,7 @@ class TarefaRepository:
         """Insere uma nova tarefa no banco e obtém o identificador gerado.
 
         Args:
-            tarefa: Modelo ORM a ser persistido.
+            tarefa: Modelo ORM a ser persistido, já com ``usuario_id``.
 
         Returns:
             TarefaModel: O mesmo modelo, com dados gerados pelo banco já
@@ -47,35 +47,50 @@ class TarefaRepository:
         await self._sessao.flush()
         return tarefa
 
-    async def buscar_por_id(self, tarefa_id: int) -> TarefaModel | None:
-        """Busca uma tarefa pelo identificador.
+    async def buscar_por_id(
+        self,
+        tarefa_id: int,
+        usuario_id: int,
+    ) -> TarefaModel | None:
+        """Busca uma tarefa pelo identificador e proprietário.
 
         Args:
             tarefa_id: Identificador único da tarefa.
+            usuario_id: Identificador do usuário proprietário.
 
         Returns:
-            TarefaModel | None: Modelo encontrado ou ``None`` quando não existe.
+            TarefaModel | None: Modelo encontrado ou ``None`` quando não existe
+            ou pertence a outro usuário.
         """
-        return await self._sessao.get(TarefaModel, tarefa_id)
+        consulta = select(TarefaModel).where(
+            TarefaModel.id == tarefa_id,
+            TarefaModel.usuario_id == usuario_id,
+        )
+        return (await self._sessao.execute(consulta)).scalar_one_or_none()
 
     async def listar(
         self,
         filtros: TarefaFiltros,
+        usuario_id: int,
         deslocamento: int,
         limite: int,
     ) -> tuple[list[TarefaModel], int]:
-        """Lista tarefas com filtros, ordenação e paginação no banco.
+        """Lista tarefas do usuário com filtros, ordenação e paginação.
 
         Args:
             filtros: Critérios de filtro e ordenação já validados.
+            usuario_id: Identificador do usuário proprietário das tarefas.
             deslocamento: Quantidade de registros a ignorar (``OFFSET``).
             limite: Quantidade máxima de registros retornados (``LIMIT``).
 
         Returns:
             tuple[list[TarefaModel], int]: Itens da página solicitada e total
-            de registros que atendem aos filtros, sem paginação.
+            de registros do usuário que atendem aos filtros, sem paginação.
         """
-        condicoes = self._montar_condicoes(filtros)
+        condicoes = [
+            TarefaModel.usuario_id == usuario_id,
+            *self._montar_condicoes(filtros),
+        ]
 
         consulta_total = select(func.count()).select_from(TarefaModel).where(*condicoes)
         total = (await self._sessao.execute(consulta_total)).scalar_one()

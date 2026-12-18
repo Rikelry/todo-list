@@ -6,7 +6,11 @@ from logging.config import fileConfig
 from alembic import context
 from app.core.config import get_settings
 from app.database.base import Base
-from app.database.models import TarefaModel  # noqa: F401
+from app.database.models import (  # noqa: F401
+    RefreshTokenModel,
+    TarefaModel,
+    UsuarioModel,
+)
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
