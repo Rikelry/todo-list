@@ -41,6 +41,12 @@ class Settings(BaseSettings):
         refresh_token_expire_days: Validade do Refresh Token em dias.
         docs_enabled: Sobrescreve a exposição de ``/docs``, ``/redoc`` e
             ``/openapi.json``. Quando ``None``, fica desabilitada em produção.
+        auth_rate_limit_enabled: Ativa o limite de tentativas em memória nas
+            rotas públicas de autenticação.
+        auth_rate_limit_attempts: Máximo de tentativas por IP e rota dentro da
+            janela configurada.
+        auth_rate_limit_window_seconds: Duração da janela de rate limit em
+            segundos.
 
     Raises:
         ValidationError: Quando alguma configuração obrigatória está ausente
@@ -62,6 +68,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
     docs_enabled: bool | None = None
+    auth_rate_limit_enabled: bool = True
+    auth_rate_limit_attempts: int = Field(default=10, gt=0)
+    auth_rate_limit_window_seconds: int = Field(default=60, gt=0)
 
     @property
     def producao(self) -> bool:

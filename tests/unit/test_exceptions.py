@@ -7,6 +7,7 @@ import pytest
 from app.core.exceptions import (
     AppError,
     CredenciaisInvalidasError,
+    MuitasTentativasError,
     NaoAutenticadoError,
     NaoEncontradoError,
     RefreshTokenInvalidoError,
@@ -99,6 +100,21 @@ def test_handler_app_error_inclui_www_authenticate_quando_definido():
     assert resposta.status_code == 401
     assert resposta.headers["www-authenticate"] == "Bearer"
     assert json.loads(resposta.body) == {"detail": "Token inválido ou expirado"}
+
+
+def test_muitas_tentativas_retorna_429_com_retry_after():
+    erro = MuitasTentativasError(headers={"Retry-After": "60"})
+
+    assert erro.status_code == 429
+    assert erro.detail == "Muitas tentativas; tente novamente mais tarde"
+
+    resposta = tratar_app_error(_criar_request("POST", "/auth/entrar"), erro)
+
+    assert resposta.status_code == 429
+    assert resposta.headers["retry-after"] == "60"
+    assert json.loads(resposta.body) == {
+        "detail": "Muitas tentativas; tente novamente mais tarde"
+    }
 
 
 def test_handler_validacao_oculta_input_de_campos_sensiveis():

@@ -15,6 +15,7 @@ def _definir_ambiente_minimo(monkeypatch) -> None:
         "DATABASE_URL", "postgresql+psycopg://usuario:senha@localhost:5432/banco"
     )
     monkeypatch.setenv("SECRET_KEY", _SECRET_TESTE)
+    monkeypatch.delenv("AUTH_RATE_LIMIT_ENABLED", raising=False)
 
 
 def test_settings_carrega_valores_do_ambiente(monkeypatch):
@@ -224,3 +225,25 @@ def test_docs_enabled_sobrescreve_producao(monkeypatch):
     settings = Settings(_env_file=None)
 
     assert settings.documentacao_habilitada is True
+
+
+def test_settings_usa_defaults_de_rate_limit(monkeypatch):
+    _definir_ambiente_minimo(monkeypatch)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.auth_rate_limit_enabled is True
+    assert settings.auth_rate_limit_attempts == 10
+    assert settings.auth_rate_limit_window_seconds == 60
+
+
+@pytest.mark.parametrize(
+    "variavel",
+    ["AUTH_RATE_LIMIT_ATTEMPTS", "AUTH_RATE_LIMIT_WINDOW_SECONDS"],
+)
+def test_settings_rejeita_rate_limit_nao_positivo(monkeypatch, variavel):
+    _definir_ambiente_minimo(monkeypatch)
+    monkeypatch.setenv(variavel, "0")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

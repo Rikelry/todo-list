@@ -37,6 +37,7 @@ os.environ.setdefault(
 os.environ.setdefault("JWT_ALGORITHM", "HS256")
 os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 os.environ.setdefault("REFRESH_TOKEN_EXPIRE_DAYS", "7")
+os.environ.setdefault("AUTH_RATE_LIMIT_ENABLED", "false")
 
 _EMAIL_CLIENTE_PADRAO = "cliente.padrao@exemplo.com"
 _SENHA_CLIENTE_PADRAO = "senha-padrao-segura-123"
