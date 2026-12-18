@@ -1,8 +1,7 @@
 import pytest
+from app.main import app
+from app.services import tarefa as tarefa_service
 from fastapi.testclient import TestClient
-
-from todo_list.main import app
-from todo_list.services import tarefa as tarefa_service
 
 
 @pytest.fixture

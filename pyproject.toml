@@ -1,27 +1,80 @@
 [project]
 name = "todo-list"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "API REST de gerenciamento de tarefas com FastAPI, PostgreSQL e autenticação JWT"
 readme = "README.md"
 authors = [
     { name = "Rikelry", email = "153693133+Rikelry@users.noreply.github.com" }
 ]
 requires-python = ">=3.15"
 dependencies = [
-    "anyio>=4.16.0",
     "fastapi[standard]>=0.162.5",
-    "starlette>=1.10.0",
+    "pydantic>=2.14.3",
 ]
-
-[project.scripts]
-todo-list = "todo_list:main"
-
-[build-system]
-requires = ["uv_build>=0.13.5,<0.14.0"]
-build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
     "httpx2>=2.16.0",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.8",
+    "sphinx>=9.2.0",
+    "taskipy>=1.14.1",
 ]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 88
+target-version = "py315"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "ASYNC",  # flake8-async (detecta chamadas bloqueantes em async)
+    "S",   # flake8-bandit (segurança)
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "RUF", # regras próprias do Ruff
+]
+ignore = [
+    "B008",  # Depends() em valor padrão é o padrão idiomático do FastAPI
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]  # asserts e credenciais fictícias em testes
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: testes unitários de regras de negócio",
+    "integration: testes de integração com HTTP e banco de dados",
+]
+
+[tool.taskipy.tasks]
+run = "fastapi dev app/main.py"
+lint = "ruff check ."
+fix = "ruff check . --fix"
+format = "ruff format ."
+format-check = "ruff format --check ."
+test = "pytest -v"
+test-unit = "pytest -v -m unit"
+test-integration = "pytest -v -m integration"
+docs = "sphinx-build -b html docs/source docs/build/html -W --keep-going"
+docs-clean = "sphinx-build -M clean docs/source docs/build"
+quality = "task lint && task format-check && task test"

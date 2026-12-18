@@ -3,9 +3,7 @@ def test_ordenar_por_data_criacao_crescente(client):
     client.post("/tarefas", json={"titulo": "Tarefa B"})
     client.post("/tarefas", json={"titulo": "Tarefa C"})
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=data_criacao&ordem=asc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=data_criacao&ordem=asc")
 
     assert resposta.status_code == 200
 
@@ -20,9 +18,7 @@ def test_ordenar_por_data_criacao_decrescente(client):
     client.post("/tarefas", json={"titulo": "Tarefa B"})
     client.post("/tarefas", json={"titulo": "Tarefa C"})
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=data_criacao&ordem=desc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=data_criacao&ordem=desc")
 
     assert resposta.status_code == 200
 
@@ -45,13 +41,11 @@ def test_ordenar_por_data_atualizacao_crescente(client):
                 "titulo": criacao.json()["titulo"],
                 "descricao": "",
                 "concluida": False,
-                "tags": []
-            }
+                "tags": [],
+            },
         )
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=data_atualizacao&ordem=asc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=data_atualizacao&ordem=asc")
 
     assert resposta.status_code == 200
 
@@ -74,13 +68,11 @@ def test_ordenar_por_data_atualizacao_decrescente(client):
                 "titulo": criacao.json()["titulo"],
                 "descricao": "",
                 "concluida": False,
-                "tags": []
-            }
+                "tags": [],
+            },
         )
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=data_atualizacao&ordem=desc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=data_atualizacao&ordem=desc")
 
     assert resposta.status_code == 200
 
@@ -95,9 +87,7 @@ def test_ordenar_por_titulo_crescente(client):
     client.post("/tarefas", json={"titulo": "Abacaxi"})
     client.post("/tarefas", json={"titulo": "Macaco"})
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=titulo&ordem=asc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=titulo&ordem=asc")
 
     assert resposta.status_code == 200
 
@@ -112,9 +102,7 @@ def test_ordenar_por_titulo_decrescente(client):
     client.post("/tarefas", json={"titulo": "Abacaxi"})
     client.post("/tarefas", json={"titulo": "Macaco"})
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=titulo&ordem=desc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=titulo&ordem=desc")
 
     assert resposta.status_code == 200
 
@@ -129,9 +117,7 @@ def test_ordenar_por_id_crescente(client):
     client.post("/tarefas", json={"titulo": "Tarefa B"})
     client.post("/tarefas", json={"titulo": "Tarefa C"})
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=id&ordem=asc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=id&ordem=asc")
 
     assert resposta.status_code == 200
 
@@ -146,9 +132,7 @@ def test_ordenar_por_id_decrescente(client):
     client.post("/tarefas", json={"titulo": "Tarefa B"})
     client.post("/tarefas", json={"titulo": "Tarefa C"})
 
-    resposta = client.get(
-        "/tarefas?ordenar_por=id&ordem=desc"
-    )
+    resposta = client.get("/tarefas?ordenar_por=id&ordem=desc")
 
     assert resposta.status_code == 200
 

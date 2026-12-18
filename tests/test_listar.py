@@ -6,14 +6,8 @@ def test_listar_tarefas_sem_cadastros(client):
 
 
 def test_listar_todas_as_tarefas(client):
-    client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Python"}
-    )
-    client.post(
-        "/tarefas",
-        json={"titulo": "Estudar FastAPI"}
-    )
+    client.post("/tarefas", json={"titulo": "Estudar Python"})
+    client.post("/tarefas", json={"titulo": "Estudar FastAPI"})
 
     resposta = client.get("/tarefas")
 
@@ -22,10 +16,7 @@ def test_listar_todas_as_tarefas(client):
 
 
 def test_tarefas_retornadas_contem_campos_esperados(client):
-    client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Pytest"}
-    )
+    client.post("/tarefas", json={"titulo": "Estudar Pytest"})
 
     resposta = client.get("/tarefas")
     tarefa = resposta.json()["tarefas"][0]
@@ -37,7 +28,7 @@ def test_tarefas_retornadas_contem_campos_esperados(client):
         "concluida",
         "tags",
         "data_criacao",
-        "data_atualizacao"
+        "data_atualizacao",
     ]
 
     for campo in campos:
@@ -46,10 +37,7 @@ def test_tarefas_retornadas_contem_campos_esperados(client):
 
 def test_quantidade_de_tarefas_retornadas(client):
     for numero in range(3):
-        client.post(
-            "/tarefas",
-            json={"titulo": f"Tarefa {numero + 1}"}
-        )
+        client.post("/tarefas", json={"titulo": f"Tarefa {numero + 1}"})
 
     resposta = client.get("/tarefas")
 

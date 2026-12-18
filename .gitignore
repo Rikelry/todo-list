@@ -1,10 +1,36 @@
-# Python-generated files
+# Python
 __pycache__/
-*.py[oc]
+*.py[cod]
+*.egg-info/
 build/
 dist/
 wheels/
-*.egg-info
 
 # Virtual environments
-.venv
+.venv/
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Ferramentas
+.ruff_cache/
+.mypy_cache/
+
+# Documentação gerada pelo Sphinx
+docs/build/
+
+# Configuração sensível (o arquivo de exemplo é versionado)
+.env
+.env.*
+!.env.example
+
+# Logs e arquivos de sistema
+*.log
+.DS_Store
+
+# IDEs
+.idea/
+.vscode/

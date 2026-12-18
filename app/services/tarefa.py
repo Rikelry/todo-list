@@ -1,7 +1,6 @@
-from datetime import datetime, date
+from datetime import date, datetime
 
-from todo_list.schemas.tarefa import Tarefa, TarefaListResponse, TarefaCreate, TarefaUpdate
-
+from app.schemas.tarefa import Tarefa, TarefaCreate, TarefaListResponse, TarefaUpdate
 
 # ARMAZENAMENTO EM MEMÓRIA
 tarefas: list[Tarefa] = []
@@ -26,49 +25,45 @@ def listar_tarefas(
     pagina: int = 1,
     limite: int = 10,
     data_inicio: date | None = None,
-    data_fim: date | None = None
+    data_fim: date | None = None,
 ) -> TarefaListResponse:
 
     resultado = tarefas.copy()
 
     # FILTRO POR SITUAÇÃO
     if concluida is not None:
-        resultado = [
-            tarefa for tarefa in resultado
-            if tarefa.concluida == concluida
-        ]
+        resultado = [tarefa for tarefa in resultado if tarefa.concluida == concluida]
 
     # FILTRO POR TAG
     if tag is not None:
         resultado = [
-            tarefa for tarefa in resultado
+            tarefa
+            for tarefa in resultado
             if any(tag.casefold() == item.casefold() for item in tarefa.tags)
         ]
 
     # FILTRO POR TÍTULO
     if titulo is not None:
         resultado = [
-            tarefa for tarefa in resultado
+            tarefa
+            for tarefa in resultado
             if titulo.casefold() in tarefa.titulo.casefold()
         ]
 
     # FILTRO POR PERÍODO
     if data_inicio is not None:
         resultado = [
-            tarefa for tarefa in resultado
-            if tarefa.data_criacao.date() >= data_inicio
+            tarefa for tarefa in resultado if tarefa.data_criacao.date() >= data_inicio
         ]
 
     if data_fim is not None:
         resultado = [
-            tarefa for tarefa in resultado
-            if tarefa.data_criacao.date() <= data_fim
+            tarefa for tarefa in resultado if tarefa.data_criacao.date() <= data_fim
         ]
 
     # ORDENAÇÃO
     resultado.sort(
-        key=lambda tarefa: getattr(tarefa, ordenar_por),
-        reverse=(ordem == "desc")
+        key=lambda tarefa: getattr(tarefa, ordenar_por), reverse=(ordem == "desc")
     )
 
     # PAGINAÇÃO
@@ -80,10 +75,7 @@ def listar_tarefas(
     tarefas_paginadas = resultado[inicio:fim]
 
     return TarefaListResponse(
-        pagina=pagina,
-        limite=limite,
-        total=total,
-        tarefas=tarefas_paginadas
+        pagina=pagina, limite=limite, total=total, tarefas=tarefas_paginadas
     )
 
 
@@ -107,7 +99,7 @@ def criar_tarefa(dados: TarefaCreate) -> Tarefa:
         concluida=False,
         tags=dados.tags,
         data_criacao=agora,
-        data_atualizacao=agora
+        data_atualizacao=agora,
     )
 
     tarefas.append(nova_tarefa)
@@ -116,10 +108,7 @@ def criar_tarefa(dados: TarefaCreate) -> Tarefa:
     return nova_tarefa
 
 
-def atualizar_tarefa(
-    tarefa_id: int,
-    dados: TarefaUpdate
-) -> Tarefa | None:
+def atualizar_tarefa(tarefa_id: int, dados: TarefaUpdate) -> Tarefa | None:
     for indice, tarefa in enumerate(tarefas):
         if tarefa.id == tarefa_id:
             tarefa_atualizada = Tarefa(
@@ -129,7 +118,7 @@ def atualizar_tarefa(
                 concluida=dados.concluida,
                 tags=dados.tags,
                 data_criacao=tarefa.data_criacao,
-                data_atualizacao=datetime.now()
+                data_atualizacao=datetime.now(),
             )
 
             tarefas[indice] = tarefa_atualizada

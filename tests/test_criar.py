@@ -4,18 +4,15 @@ def test_criar_tarefa_com_dados_validos(client):
         json={
             "titulo": "Estudar Pytest",
             "descricao": "Aprender testes automatizados",
-            "tags": ["Python", "FastAPI"]
-        }
+            "tags": ["Python", "FastAPI"],
+        },
     )
 
     assert resposta.status_code == 201
 
 
 def test_criar_tarefa_contem_campos_obrigatorios(client):
-    resposta = client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Pytest"}
-    )
+    resposta = client.post("/tarefas", json={"titulo": "Estudar Pytest"})
 
     dados = resposta.json()
 
@@ -26,7 +23,7 @@ def test_criar_tarefa_contem_campos_obrigatorios(client):
         "concluida",
         "tags",
         "data_criacao",
-        "data_atualizacao"
+        "data_atualizacao",
     ]
 
     for campo in campos:
@@ -34,28 +31,19 @@ def test_criar_tarefa_contem_campos_obrigatorios(client):
 
 
 def test_identificador_gerado_automaticamente(client):
-    resposta = client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Pytest"}
-    )
+    resposta = client.post("/tarefas", json={"titulo": "Estudar Pytest"})
 
     assert resposta.json()["id"] == 1
 
 
 def test_tarefa_criada_como_nao_concluida(client):
-    resposta = client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Pytest"}
-    )
+    resposta = client.post("/tarefas", json={"titulo": "Estudar Pytest"})
 
     assert resposta.json()["concluida"] is False
 
 
 def test_datas_preenchidas_automaticamente(client):
-    resposta = client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Pytest"}
-    )
+    resposta = client.post("/tarefas", json={"titulo": "Estudar Pytest"})
 
     dados = resposta.json()
 
@@ -66,25 +54,15 @@ def test_datas_preenchidas_automaticamente(client):
 def test_criar_tarefa_com_varias_tags(client):
     resposta = client.post(
         "/tarefas",
-        json={
-            "titulo": "Estudar Pytest",
-            "tags": ["Python", "FastAPI", "Testes"]
-        }
+        json={"titulo": "Estudar Pytest", "tags": ["Python", "FastAPI", "Testes"]},
     )
 
     assert resposta.status_code == 201
-    assert resposta.json()["tags"] == [
-        "Python",
-        "FastAPI",
-        "Testes"
-    ]
+    assert resposta.json()["tags"] == ["Python", "FastAPI", "Testes"]
 
 
 def test_rejeitar_tarefa_sem_titulo(client):
-    resposta = client.post(
-        "/tarefas",
-        json={"descricao": "Tarefa sem título"}
-    )
+    resposta = client.post("/tarefas", json={"descricao": "Tarefa sem título"})
 
     assert resposta.status_code == 422
 
