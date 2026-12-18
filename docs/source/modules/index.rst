@@ -4,11 +4,11 @@ Referência da API interna
 Resumo dos módulos do pacote ``app``. Os detalhes são extraídos
 automaticamente das docstrings pelo ``autodoc``.
 
-.. autosummary::
-   :nosignatures:
+.. toctree::
+   :maxdepth: 2
 
-   app
-   app.main
-   app.routers.tarefas
-   app.schemas.tarefa
-   app.services.tarefa
+   main
+   api.routes
+   core
+   schemas
+   services
