@@ -71,3 +71,77 @@ def test_patch_schema_permite_nulo_em_campo_declarado_anulavel():
 
     with pytest.raises(ValidationError):
         ExemploPatch(titulo=None)
+
+
+def test_tarefa_create_normaliza_espacos():
+    tarefa = TarefaCreate(
+        titulo="  Estudar  ",
+        descricao="  ",
+        tags=["  python  "],
+    )
+
+    assert tarefa.titulo == "Estudar"
+    assert tarefa.descricao == ""
+    assert tarefa.tags == ["python"]
+
+
+def test_tarefa_create_rejeita_titulo_so_com_espacos():
+    with pytest.raises(ValidationError):
+        TarefaCreate(titulo="   ")
+
+
+def test_tarefa_patch_rejeita_titulo_so_com_espacos():
+    with pytest.raises(ValidationError):
+        TarefaPatch(titulo="   ")
+
+
+@pytest.mark.parametrize(
+    "dados",
+    [
+        {"titulo": "a\x00b"},
+        {"titulo": "Tarefa", "descricao": "a\x00b"},
+        {"titulo": "Tarefa", "tags": ["a\x00b"]},
+    ],
+)
+def test_tarefa_create_rejeita_caractere_nulo(dados):
+    with pytest.raises(ValidationError):
+        TarefaCreate(**dados)
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [
+        [""],
+        ["a" * 51],
+        ["tag"] * 21,
+    ],
+)
+def test_tarefa_create_rejeita_tags_invalidas(tags):
+    with pytest.raises(ValidationError):
+        TarefaCreate(titulo="Tarefa", tags=tags)
+
+
+def test_tarefa_filtros_rejeita_pagina_acima_do_maximo():
+    with pytest.raises(ValidationError):
+        TarefaFiltros(pagina=10_001)
+
+
+@pytest.mark.parametrize(
+    "dados",
+    [
+        {"tag": ""},
+        {"titulo": ""},
+        {"tag": "a" * 51},
+        {"titulo": "a" * 101},
+    ],
+)
+def test_tarefa_filtros_rejeita_texto_vazio_ou_longo(dados):
+    with pytest.raises(ValidationError):
+        TarefaFiltros(**dados)
+
+
+def test_tarefa_filtros_normaliza_espacos():
+    filtros = TarefaFiltros(tag="  python  ", titulo="  estudar  ")
+
+    assert filtros.tag == "python"
+    assert filtros.titulo == "estudar"

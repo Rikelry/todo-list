@@ -48,3 +48,22 @@ def test_listagem_retorna_total_paginas(client):
     assert ultima_pagina.status_code == 200
     assert ultima_pagina.json()["total_paginas"] == 2
     assert len(ultima_pagina.json()["tarefas"]) == 1
+
+
+def test_data_fim_maxima_nao_gera_erro(client):
+    resposta = client.get("/tarefas", params={"data_fim": "9999-12-31"})
+
+    assert resposta.status_code == 200
+    assert resposta.json()["total"] == 0
+
+
+def test_pagina_acima_do_maximo_retorna_422(client):
+    resposta = client.get("/tarefas", params={"pagina": 10_001})
+
+    assert resposta.status_code == 422
+
+
+def test_tarefa_id_acima_do_maximo_retorna_422(client):
+    resposta = client.get("/tarefas/2147483648")
+
+    assert resposta.status_code == 422

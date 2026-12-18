@@ -226,6 +226,14 @@ def test_renovar_com_refresh_token_vazio_responde_422_sem_echo(client_anonimo):
     assert "input" not in resposta.json()["detail"][0]
 
 
+def test_renovar_com_refresh_token_longo_demais_responde_422(client_anonimo):
+    token = "x" * 4097
+    resposta = client_anonimo.post("/auth/renovar", json={"refresh_token": token})
+
+    assert resposta.status_code == 422
+    assert token not in resposta.text
+
+
 def test_renovar_rejeita_access_token_no_campo_refresh(client_anonimo):
     assert _registrar(client_anonimo, "tipo@exemplo.com").status_code == 201
     login = _entrar(client_anonimo, "tipo@exemplo.com").json()

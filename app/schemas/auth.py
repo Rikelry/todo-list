@@ -30,7 +30,7 @@ class RenovarRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    refresh_token: SecretStr = Field(min_length=1)
+    refresh_token: SecretStr = Field(min_length=1, max_length=4096)
 
 
 class SairRequest(BaseModel):
@@ -43,7 +43,7 @@ class SairRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    refresh_token: SecretStr = Field(min_length=1)
+    refresh_token: SecretStr = Field(min_length=1, max_length=4096)
 
 
 class TokenResponse(BaseModel):

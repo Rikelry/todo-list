@@ -17,7 +17,14 @@ from app.services import tarefa as tarefa_service
 
 router = APIRouter(prefix="/tarefas", tags=["tarefas"])
 
-TarefaId = Annotated[int, Path(gt=0, description="Identificador único da tarefa")]
+TarefaId = Annotated[
+    int,
+    Path(
+        gt=0,
+        le=2_147_483_647,
+        description="Identificador único da tarefa",
+    ),
+]
 RESPOSTA_TAREFA_NAO_ENCONTRADA = {404: {"description": "Tarefa não encontrada"}}
 
 
