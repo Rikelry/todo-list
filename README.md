@@ -12,7 +12,11 @@ O projeto permite cadastrar, consultar, atualizar, listar e excluir tarefas, al�
 - **Uvicorn:** servidor de desenvolvimento utilizado pelo FastAPI CLI.
 - **uv:** gerenciamento de dependências e ambiente virtual.
 - **Pytest:** execução dos testes automatizados.
+- **pytest-asyncio:** suporte a testes assíncronos.
 - **HTTPX:** suporte às requisições durante os testes.
+- **Ruff:** lint e formatação do código.
+- **Taskipy:** automação dos comandos de desenvolvimento.
+- **Sphinx:** geração da documentação técnica a partir das docstrings.
 
 ## Funcionalidades
 
@@ -46,6 +50,8 @@ O projeto permite cadastrar, consultar, atualizar, listar e excluir tarefas, al�
 │       └── tarefa.py
 ├── tests
 │   ├── conftest.py
+│   ├── integration
+│   ├── unit
 │   ├── test_atualizar.py
 │   ├── test_buscar.py
 │   ├── test_criar.py
@@ -54,6 +60,16 @@ O projeto permite cadastrar, consultar, atualizar, listar e excluir tarefas, al�
 │   ├── test_listar.py
 │   ├── test_ordenar.py
 │   └── test_validar.py
+├── docs
+│   └── source
+│       ├── conf.py
+│       ├── index.rst
+│       ├── architecture.rst
+│       ├── installation.rst
+│       ├── api.rst
+│       └── modules
+├── .env.example
+├── .gitignore
 ├── pyproject.toml
 ├── README.md
 └── uv.lock
@@ -121,6 +137,20 @@ Com a aplicação em execução, a documentação interativa pode ser acessada p
 - **ReDoc:** http://127.0.0.1:8000/redoc
 
 Pela documentação, é possível visualizar os endpoints, consultar os parâmetros e realizar requisições diretamente pela interface.
+
+## Documentação técnica (Sphinx)
+
+A documentação técnica é gerada a partir das docstrings do código-fonte com o Sphinx (`autodoc`, `napoleon` e `autosummary`):
+
+```bash
+uv run task docs
+```
+
+O HTML é gravado em `docs/build/html/` (diretório não versionado). Para limpar a documentação gerada:
+
+```bash
+uv run task docs-clean
+```
 
 ## Endpoints
 

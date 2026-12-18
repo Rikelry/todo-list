@@ -19,6 +19,7 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
+    "sphinx>=9.2.0",
     "taskipy>=1.14.1",
 ]
 
@@ -74,4 +75,6 @@ format-check = "ruff format --check ."
 test = "pytest -v"
 test-unit = "pytest -v -m unit"
 test-integration = "pytest -v -m integration"
+docs = "sphinx-build -b html docs/source docs/build/html -W --keep-going"
+docs-clean = "sphinx-build -M clean docs/source docs/build"
 quality = "task lint && task format-check && task test"
