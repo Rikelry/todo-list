@@ -11,9 +11,13 @@ pytestmark = pytest.mark.unit
 class _SessaoFalsa:
     """Sessão falsa que registra rollback e fechamento pelo contexto."""
 
-    def __init__(self) -> None:
+    def __init__(self, com_transacao: bool = True) -> None:
         self.rollbacks = 0
         self.fechada = False
+        self._com_transacao = com_transacao
+
+    def in_transaction(self) -> bool:
+        return self._com_transacao
 
     async def rollback(self) -> None:
         self.rollbacks += 1
@@ -36,11 +40,12 @@ class _ContextoFabricaFalsa:
 class _FabricaFalsa:
     """Fábrica que cria uma sessão falsa distinta por chamada."""
 
-    def __init__(self) -> None:
+    def __init__(self, com_transacao: bool = True) -> None:
         self.sessoes: list[_SessaoFalsa] = []
+        self._com_transacao = com_transacao
 
     def __call__(self) -> _ContextoFabricaFalsa:
-        sessao = _SessaoFalsa()
+        sessao = _SessaoFalsa(com_transacao=self._com_transacao)
         self.sessoes.append(sessao)
         return _ContextoFabricaFalsa(sessao)
 
@@ -76,4 +81,18 @@ async def test_obter_sessao_faz_rollback_e_fecha_em_excecao(monkeypatch):
         await gerador.athrow(RuntimeError("falha simulada"))
 
     assert sessao.rollbacks == 1
+    assert sessao.fechada is True
+
+
+async def test_obter_sessao_nao_faz_rollback_sem_transacao_ativa(monkeypatch):
+    fabrica = _FabricaFalsa(com_transacao=False)
+    monkeypatch.setattr(deps, "get_session_factory", lambda: fabrica)
+
+    gerador: AsyncGenerator = deps.obter_sessao()
+    sessao = await anext(gerador)
+
+    with pytest.raises(RuntimeError, match="falha simulada"):
+        await gerador.athrow(RuntimeError("falha simulada"))
+
+    assert sessao.rollbacks == 0
     assert sessao.fechada is True

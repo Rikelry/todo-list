@@ -1,8 +1,8 @@
 # To-Do List API
 
-API REST desenvolvida em Python com FastAPI e Pydantic para gerenciamento de tarefas.
+API REST desenvolvida em Python com FastAPI e Pydantic para gerenciamento de tarefas, com autenticação JWT (Access/Refresh Tokens), hash Argon2 para senhas e isolamento de tarefas por usuário.
 
-O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, listar e excluir tarefas, além de oferecer filtros, ordenação, paginação e healthcheck.
+O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, listar e excluir tarefas, além de oferecer filtros, ordenação, paginação e healthcheck, e de implementar cadastro, login, renovação e logout.
 
 ## Tecnologias utilizadas
 
@@ -11,6 +11,8 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 - **Pydantic:** validação e estruturação dos dados.
 - **SQLAlchemy (assíncrono):** mapeamento ORM e acesso ao banco.
 - **PostgreSQL 17:** persistência das tarefas.
+- **PyJWT:** assinatura e validação dos tokens JWT (HS256/HS384/HS512).
+- **pwdlib (Argon2):** hash e verificação das senhas.
 - **psycopg 3:** driver PostgreSQL assíncrono.
 - **Alembic:** versionamento das migrações do schema.
 - **pydantic-settings:** carregamento de configurações do ambiente.
@@ -26,6 +28,9 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 
 ## Funcionalidades
 
+- Autenticação: cadastro de usuário (`POST /auth/registrar`, 201 sem tokens), login (`POST /auth/entrar`), renovação de tokens (`POST /auth/renovar`, rotação com revogação em massa ao reutilizar um refresh revogado) e logout (`POST /auth/sair`, 204).
+- Refresh Tokens persistidos somente como hash SHA-256; rotação com `SELECT ... FOR UPDATE`.
+- Hash Argon2 (threadpool) para senhas; JWT com claims `sub`, `type`, `jti`, `iat`, `exp`.
 - Cadastro de tarefas.
 - Listagem de todas as tarefas.
 - Consulta de tarefa por ID.
@@ -135,13 +140,13 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 ### Organização
 
 - **main.py:** factory `create_app()` com logging, handlers de exceção, registro das rotas, rota raiz e lifespan para descarte da engine.
-- **api/:** rotas HTTP finas e dependência `obter_sessao()`, que cria uma sessão assíncrona exclusiva e fechada por requisição.
-- **core/:** configurações (`pydantic-settings`), exceções de domínio, handlers globais de erro e configuração de logging.
-- **database/:** engine e `async_sessionmaker` assíncronos, base declarativa e modelo ORM `TarefaModel`.
-- **repositories/:** `TarefaRepository` com consultas, filtros, ordenação, paginação e operações de persistência.
-- **schemas/:** modelos e validação dos dados com Pydantic, incluindo o schema base de PATCH e os filtros de listagem.
-- **services/:** regras de negócio assíncronas, orquestração do repositório e delimitação de transações.
-- **alembic/:** configuração assíncrona e migração inicial da tabela `tarefas`.
+- **api/:** rotas HTTP finas e dependência `obter_sessao()`, que cria uma sessão assíncrona exclusiva e fechada por requisição; rotas de tarefas exigem usuário autenticado via `UsuarioAtual`.
+- **core/:** configurações (`pydantic-settings`), exceções de domínio, handlers globais de erro, configuração de logging e práticas de segurança (Argon2, JWT, hash SHA-256 de refresh tokens).
+- **database/:** engine e `async_sessionmaker` assíncronos, base declarativa e modelos ORM (`TarefaModel`, `UsuarioModel`, `RefreshTokenModel`).
+- **repositories/:** `TarefaRepository`, `UsuarioRepository` e `RefreshTokenRepository` com consultas, filtros, ordenação, paginação e operações de persistência, com isolamento por `usuario_id`.
+- **schemas/:** modelos e validação dos dados com Pydantic, incluindo o schema base de PATCH, os filtros de listagem, os schemas de usuário e autenticação.
+- **services/:** regras de negócio assíncronas, orquestração do repositório e delimitação de transações, incluindo autenticação e rotinação de tokens.
+- **alembic/:** configuração assíncrona e migrações da tabela `tarefas`, `usuarios`, `refresh_tokens` e `usuario_id` em tarefas.
 - **tests/:** testes unitários sem banco e testes de integração com PostgreSQL real.
 
 Detalhes de arquitetura e decisões estão em `docs/source/architecture.rst`.
@@ -249,6 +254,10 @@ uv run task docs-clean
 | ------ | ---------------------- | --------------------------------- |
 | GET    | `/`                    | Rota inicial                      |
 | GET    | `/health`              | Healthcheck da aplicação          |
+| POST   | `/auth/registrar`       | Cadastrar usuário                 |
+| POST   | `/auth/entrar`         | Autenticar (emite tokens)        |
+| POST   | `/auth/renovar`        | Renovar o par de tokens         |
+| POST   | `/auth/sair`           | Encerra a sessão (204)          |
 | POST   | `/tarefas`             | Cadastrar tarefa                  |
 | GET    | `/tarefas`             | Listar tarefas                    |
 | GET    | `/tarefas/{tarefa_id}` | Consultar tarefa por ID           |
@@ -263,6 +272,7 @@ Cada tarefa possui os seguintes atributos:
 | Campo            | Tipo        | Descrição                          |
 | ---------------- | ----------- | ---------------------------------- |
 | id               | `int`       | Identificador único                |
+| usuario_id      | `int`       | Identificador do usuário dono     |
 | titulo           | `str`       | Título da tarefa                   |
 | descricao        | `str`       | Descrição da tarefa                |
 | concluida        | `bool`      | Situação da tarefa                 |
@@ -371,18 +381,23 @@ Os testes estão separados entre unitários (sem banco, marcados com `unit`) e d
 | `unit/test_models.py`                | Estrutura do modelo ORM e tipos das colunas.                  |
 | `unit/test_schemas.py`               | Schemas de PATCH, filtros e campos extras.                    |
 | `unit/test_tarefa_service.py`        | Regras do service com repositório e sessão falsos.            |
+| `unit/test_auth_service.py`         | Regras do service de autenticação com repositórios falsos.    |
+| `unit/test_auth_deps.py`            | Dependência `obter_usuario_atual` com sessão falsa.           |
+| `unit/test_auth_schemas.py`         | Schemas de usuário e autenticação.                           |
 | `integration/test_patch.py`          | Atualização parcial via HTTP e validações.                    |
 | `integration/test_filtros.py`        | Validação de período e metadados de paginação.                |
 | `integration/test_health.py`         | Healthcheck, rota raiz e contrato OpenAPI.                    |
 | `integration/test_tarefa_repository.py` | Repositório: CRUD, filtros, período, ordenação e paginação. |
 | `integration/test_tarefa_service_db.py` | Services com PostgreSQL real, commit, rollback e persistência. |
-| `integration/test_migrations.py`     | Alembic: downgrade base, upgrade head, defaults e revisão.    |
+| `integration/test_migrations.py`     | Alembic: downgrade base, upgrade head, defaults, guard de tarefas sem dono e revisão. |
+| `integration/test_auth_http.py`     | Fluxos HTTP de autenticação e segurança.                    |
+| `integration/test_auth_concorrencia.py` | Renovação concorrente e revogação em massa no reuso.   |
 
 O arquivo `conftest.py`:
 
 - exige `TEST_DATABASE_URL` para os testes de integração e recusa URLs que não usem `postgresql+psycopg://`, que não apontem para um banco com sufixo `_test` ou que coincidam com `DATABASE_URL`;
 - sobe o schema de testes aplicando `alembic upgrade head` uma vez por sessão;
-- limpa apenas a tabela `tarefas` do banco de testes com `TRUNCATE ... RESTART IDENTITY CASCADE` antes de cada teste de integração;
+- limpa apenas o banco de testes com `DROP SCHEMA public` e recria o schema antes de aplicar as migrações uma vez por sessão; depois, de cada teste de integração, trunca `refresh_tokens`, `tarefas` e `usuarios` com `RESTART IDENTITY CASCADE`;
 - usa uma engine com `NullPool` e disponibiliza as fixtures `sessao_teste` e `client`, que sobrescreve a dependência de sessão para abrir uma sessão nova por requisição.
 
 ### Executar os testes
@@ -426,12 +441,10 @@ uv run task db-test-down
 
 ### Resultado dos testes
 
-A suíte automatizada conta com **115 testes aprovados** (36 unitários e 79 de integração), cobrindo os comportamentos da aplicação e a persistência PostgreSQL.
+A suíte automatizada conta com todos os testes aprovados (unitários e de integração), cobrindo os comportamentos da aplicação, a autenticação, o isolamento por usuário e a persistência PostgreSQL.
 
 ```text
-36 passed  (unit)
-79 passed  (integration)
-115 passed
+213 passed
 0 failed
 ```
 
