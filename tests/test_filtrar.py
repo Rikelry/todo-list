@@ -1,19 +1,11 @@
 def test_combinar_filtros_concluida_e_tag(client):
     client.post(
         "/tarefas",
-        json={
-            "titulo": "Estudar Python",
-            "concluida": False,
-            "tags": ["python"]
-        }
+        json={"titulo": "Estudar Python", "concluida": False, "tags": ["python"]},
     )
 
     tarefa_concluida = client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar FastAPI",
-            "tags": ["python"]
-        }
+        "/tarefas", json={"titulo": "Estudar FastAPI", "tags": ["python"]}
     )
 
     tarefa_id = tarefa_concluida.json()["id"]
@@ -24,16 +16,12 @@ def test_combinar_filtros_concluida_e_tag(client):
             "titulo": "Estudar FastAPI",
             "descricao": "",
             "concluida": True,
-            "tags": ["python"]
-        }
+            "tags": ["python"],
+        },
     )
     client.post(
         "/tarefas",
-        json={
-            "titulo": "Estudar Java",
-            "concluida": False,
-            "tags": ["java"]
-        }
+        json={"titulo": "Estudar Java", "concluida": False, "tags": ["java"]},
     )
 
     resposta = client.get("/tarefas?concluida=false&tag=python")
@@ -49,33 +37,18 @@ def test_combinar_filtros_concluida_e_tag(client):
 
 
 def test_combinar_filtros_com_ordenacao(client):
-    primeira = client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar Python básico",
-            "tags": ["python"]
-        }
-    )
-
-    segunda = client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar Python avançado",
-            "tags": ["python"]
-        }
+    client.post(
+        "/tarefas", json={"titulo": "Estudar Python básico", "tags": ["python"]}
     )
 
     client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar Java",
-            "tags": ["java"]
-        }
+        "/tarefas", json={"titulo": "Estudar Python avançado", "tags": ["python"]}
     )
 
+    client.post("/tarefas", json={"titulo": "Estudar Java", "tags": ["java"]})
+
     resposta = client.get(
-        "/tarefas?concluida=false&tag=python"
-        "&ordenar_por=data_criacao&ordem=desc"
+        "/tarefas?concluida=false&tag=python&ordenar_por=data_criacao&ordem=desc"
     )
 
     assert resposta.status_code == 200
@@ -93,15 +66,9 @@ def test_combinar_filtros_com_ordenacao(client):
 
 
 def test_filtrar_tarefas_concluidas(client):
-    client.post(
-        "/tarefas",
-        json={"titulo": "Tarefa pendente"}
-    )
+    client.post("/tarefas", json={"titulo": "Tarefa pendente"})
 
-    criacao = client.post(
-        "/tarefas",
-        json={"titulo": "Tarefa concluída"}
-    )
+    criacao = client.post("/tarefas", json={"titulo": "Tarefa concluída"})
 
     tarefa_id = criacao.json()["id"]
 
@@ -111,8 +78,8 @@ def test_filtrar_tarefas_concluidas(client):
             "titulo": "Tarefa concluída",
             "descricao": "",
             "concluida": True,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     resposta = client.get("/tarefas?concluida=true")
@@ -127,10 +94,7 @@ def test_filtrar_tarefas_concluidas(client):
 
 
 def test_filtrar_tarefas_concluidas_sem_resultados(client):
-    client.post(
-        "/tarefas",
-        json={"titulo": "Tarefa pendente"}
-    )
+    client.post("/tarefas", json={"titulo": "Tarefa pendente"})
 
     resposta = client.get("/tarefas?concluida=true")
 
@@ -139,15 +103,9 @@ def test_filtrar_tarefas_concluidas_sem_resultados(client):
 
 
 def test_filtrar_tarefas_pendentes(client):
-    client.post(
-        "/tarefas",
-        json={"titulo": "Tarefa pendente"}
-    )
+    client.post("/tarefas", json={"titulo": "Tarefa pendente"})
 
-    criacao = client.post(
-        "/tarefas",
-        json={"titulo": "Tarefa concluída"}
-    )
+    criacao = client.post("/tarefas", json={"titulo": "Tarefa concluída"})
 
     tarefa_id = criacao.json()["id"]
 
@@ -157,8 +115,8 @@ def test_filtrar_tarefas_pendentes(client):
             "titulo": "Tarefa concluída",
             "descricao": "",
             "concluida": True,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     resposta = client.get("/tarefas?concluida=false")
@@ -173,10 +131,7 @@ def test_filtrar_tarefas_pendentes(client):
 
 
 def test_filtrar_tarefas_pendentes_sem_resultados(client):
-    criacao = client.post(
-        "/tarefas",
-        json={"titulo": "Tarefa concluída"}
-    )
+    criacao = client.post("/tarefas", json={"titulo": "Tarefa concluída"})
 
     tarefa_id = criacao.json()["id"]
 
@@ -186,8 +141,8 @@ def test_filtrar_tarefas_pendentes_sem_resultados(client):
             "titulo": "Tarefa concluída",
             "descricao": "",
             "concluida": True,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     resposta = client.get("/tarefas?concluida=false")
@@ -198,20 +153,10 @@ def test_filtrar_tarefas_pendentes_sem_resultados(client):
 
 def test_filtrar_tarefas_por_tag(client):
     client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar Python",
-            "tags": ["python", "estudos"]
-        }
+        "/tarefas", json={"titulo": "Estudar Python", "tags": ["python", "estudos"]}
     )
 
-    client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar Java",
-            "tags": ["java"]
-        }
-    )
+    client.post("/tarefas", json={"titulo": "Estudar Java", "tags": ["java"]})
 
     resposta = client.get("/tarefas?tag=python")
 
@@ -225,13 +170,7 @@ def test_filtrar_tarefas_por_tag(client):
 
 
 def test_filtrar_tarefas_por_tag_sem_resultados(client):
-    client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar Python",
-            "tags": ["python"]
-        }
-    )
+    client.post("/tarefas", json={"titulo": "Estudar Python", "tags": ["python"]})
 
     resposta = client.get("/tarefas?tag=java")
 
@@ -240,15 +179,9 @@ def test_filtrar_tarefas_por_tag_sem_resultados(client):
 
 
 def test_filtrar_tarefas_por_titulo(client):
-    client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Python"}
-    )
+    client.post("/tarefas", json={"titulo": "Estudar Python"})
 
-    client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Java"}
-    )
+    client.post("/tarefas", json={"titulo": "Estudar Java"})
 
     resposta = client.get("/tarefas?titulo=python")
 
@@ -261,10 +194,7 @@ def test_filtrar_tarefas_por_titulo(client):
 
 
 def test_filtrar_tarefas_por_titulo_sem_resultados(client):
-    client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Python"}
-    )
+    client.post("/tarefas", json={"titulo": "Estudar Python"})
 
     resposta = client.get("/tarefas?titulo=java")
 

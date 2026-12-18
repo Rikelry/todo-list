@@ -2,7 +2,6 @@ from fastapi import FastAPI
 
 from app.routers.tarefas import router as tarefas_router
 
-
 app = FastAPI(
     title="To-Do List API",
     description="API para gerenciamento de tarefas",

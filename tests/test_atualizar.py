@@ -1,7 +1,6 @@
 def test_atualizar_titulo_e_descricao(client):
     criacao = client.post(
-        "/tarefas",
-        json={"titulo": "Título antigo", "descricao": "Descrição antiga"}
+        "/tarefas", json={"titulo": "Título antigo", "descricao": "Descrição antiga"}
     )
 
     tarefa_id = criacao.json()["id"]
@@ -12,8 +11,8 @@ def test_atualizar_titulo_e_descricao(client):
             "titulo": "Título atualizado",
             "descricao": "Descrição atualizada",
             "concluida": False,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     assert resposta.status_code == 200
@@ -22,10 +21,7 @@ def test_atualizar_titulo_e_descricao(client):
 
 
 def test_alterar_tarefa_pendente_para_concluida(client):
-    criacao = client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Python"}
-    )
+    criacao = client.post("/tarefas", json={"titulo": "Estudar Python"})
 
     tarefa_id = criacao.json()["id"]
 
@@ -35,8 +31,8 @@ def test_alterar_tarefa_pendente_para_concluida(client):
             "titulo": "Estudar Python",
             "descricao": "",
             "concluida": True,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     assert resposta.status_code == 200
@@ -45,11 +41,7 @@ def test_alterar_tarefa_pendente_para_concluida(client):
 
 def test_atualizar_tags_da_tarefa(client):
     criacao = client.post(
-        "/tarefas",
-        json={
-            "titulo": "Estudar Python",
-            "tags": ["Python"]
-        }
+        "/tarefas", json={"titulo": "Estudar Python", "tags": ["Python"]}
     )
 
     tarefa_id = criacao.json()["id"]
@@ -60,8 +52,8 @@ def test_atualizar_tags_da_tarefa(client):
             "titulo": "Estudar Python",
             "descricao": "",
             "concluida": False,
-            "tags": ["FastAPI", "Pytest"]
-        }
+            "tags": ["FastAPI", "Pytest"],
+        },
     )
 
     assert resposta.status_code == 200
@@ -69,10 +61,7 @@ def test_atualizar_tags_da_tarefa(client):
 
 
 def test_data_atualizacao_modificada(client):
-    criacao = client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Python"}
-    )
+    criacao = client.post("/tarefas", json={"titulo": "Estudar Python"})
 
     tarefa_id = criacao.json()["id"]
     data_anterior = criacao.json()["data_atualizacao"]
@@ -83,8 +72,8 @@ def test_data_atualizacao_modificada(client):
             "titulo": "Estudar Python atualizado",
             "descricao": "",
             "concluida": False,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     assert resposta.status_code == 200
@@ -92,10 +81,7 @@ def test_data_atualizacao_modificada(client):
 
 
 def test_data_criacao_permanece_inalterada(client):
-    criacao = client.post(
-        "/tarefas",
-        json={"titulo": "Estudar Python"}
-    )
+    criacao = client.post("/tarefas", json={"titulo": "Estudar Python"})
 
     tarefa_id = criacao.json()["id"]
     data_criacao = criacao.json()["data_criacao"]
@@ -106,8 +92,8 @@ def test_data_criacao_permanece_inalterada(client):
             "titulo": "Estudar Python atualizado",
             "descricao": "",
             "concluida": False,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     assert resposta.status_code == 200
@@ -121,8 +107,8 @@ def test_atualizar_tarefa_inexistente(client):
             "titulo": "Tarefa inexistente",
             "descricao": "",
             "concluida": False,
-            "tags": []
-        }
+            "tags": [],
+        },
     )
 
     assert resposta.status_code == 404

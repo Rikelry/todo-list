@@ -67,6 +67,20 @@ O projeto permite cadastrar, consultar, atualizar, listar e excluir tarefas, al�
 - **services/:** regras de negócio e operações sobre as tarefas.
 - **tests/:** testes automatizados para verificar os endpoints, filtros, ordenação e validações da API.
 
+## Comandos de desenvolvimento (Taskipy)
+
+| Comando | Descrição |
+| --- | --- |
+| `uv run task run` | Inicia o servidor de desenvolvimento |
+| `uv run task lint` | Verifica o código com Ruff |
+| `uv run task fix` | Corrige automaticamente problemas de lint |
+| `uv run task format` | Formata o código com Ruff |
+| `uv run task format-check` | Verifica se o código está formatado |
+| `uv run task test` | Executa toda a suíte de testes |
+| `uv run task test-unit` | Executa apenas testes unitários (`-m unit`) |
+| `uv run task test-integration` | Executa apenas testes de integração (`-m integration`) |
+| `uv run task quality` | Executa lint, verificação de formatação e testes |
+
 ## Instalação e execução
 
 Clone o repositório.

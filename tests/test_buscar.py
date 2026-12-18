@@ -4,8 +4,8 @@ def test_buscar_tarefa_existente(client):
         json={
             "titulo": "Estudar FastAPI",
             "descricao": "Revisar os endpoints",
-            "tags": ["Python", "FastAPI"]
-        }
+            "tags": ["Python", "FastAPI"],
+        },
     )
 
     tarefa_id = criacao.json()["id"]
@@ -19,7 +19,7 @@ def test_buscar_tarefa_com_dados_corretos(client):
     dados = {
         "titulo": "Estudar Pytest",
         "descricao": "Aprender testes automatizados",
-        "tags": ["Python", "Testes"]
+        "tags": ["Python", "Testes"],
     }
 
     criacao = client.post("/tarefas", json=dados)
@@ -33,7 +33,6 @@ def test_buscar_tarefa_com_dados_corretos(client):
     assert tarefa["descricao"] == dados["descricao"]
     assert tarefa["concluida"] is False
     assert tarefa["tags"] == dados["tags"]
-
 
 
 def test_buscar_tarefa_inexistente(client):
