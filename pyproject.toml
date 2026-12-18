@@ -1,6 +1,6 @@
 [project]
 name = "todo-list"
-version = "0.3.0"
+version = "0.4.0"
 description = "API REST de gerenciamento de tarefas com FastAPI, PostgreSQL e autenticação JWT"
 readme = "README.md"
 authors = [

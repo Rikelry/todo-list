@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Response, status
 
-from app.api.deps import SessaoDb
+from app.api.deps import SessaoDb, UsuarioAtual
 from app.schemas.tarefa import (
     Tarefa,
     TarefaCreate,
@@ -25,6 +25,7 @@ RESPOSTA_TAREFA_NAO_ENCONTRADA = {404: {"description": "Tarefa não encontrada"}
 async def listar_tarefas(
     filtros: Annotated[TarefaFiltros, Query()],
     sessao: SessaoDb,
+    usuario: UsuarioAtual,
 ) -> TarefaListResponse:
     """Lista tarefas com filtros, ordenação e paginação.
 
@@ -34,6 +35,7 @@ async def listar_tarefas(
         filtros: Filtros, ordenação e paginação validados pelo Pydantic e
             recebidos como parâmetros de consulta.
         sessao: Sessão assíncrona exclusiva desta requisição.
+        usuario: Usuário autenticado pelo Access Token Bearer.
 
     Returns:
         TarefaListResponse: Metadados de paginação (incluindo o total de
@@ -43,7 +45,7 @@ async def listar_tarefas(
         RequestValidationError: Quando algum parâmetro é inválido, incluindo
             ``data_inicio`` posterior a ``data_fim`` (respondido como ``422``).
     """
-    return await tarefa_service.listar_tarefas(sessao, filtros)
+    return await tarefa_service.listar_tarefas(sessao, usuario.id, filtros)
 
 
 @router.get(
@@ -52,12 +54,17 @@ async def listar_tarefas(
     summary="Consulta uma tarefa",
     responses=RESPOSTA_TAREFA_NAO_ENCONTRADA,
 )
-async def buscar_tarefa(tarefa_id: TarefaId, sessao: SessaoDb) -> Tarefa:
+async def buscar_tarefa(
+    tarefa_id: TarefaId,
+    sessao: SessaoDb,
+    usuario: UsuarioAtual,
+) -> Tarefa:
     """Consulta uma tarefa pelo identificador.
 
     Args:
         tarefa_id: Identificador único da tarefa.
         sessao: Sessão assíncrona exclusiva desta requisição.
+        usuario: Usuário autenticado pelo Access Token Bearer.
 
     Returns:
         Tarefa: Tarefa encontrada.
@@ -66,7 +73,7 @@ async def buscar_tarefa(tarefa_id: TarefaId, sessao: SessaoDb) -> Tarefa:
         TarefaNaoEncontradaError: Quando a tarefa não existe, convertida pelo
             handler global em resposta ``404``.
     """
-    return await tarefa_service.buscar_tarefa(sessao, tarefa_id)
+    return await tarefa_service.buscar_tarefa(sessao, usuario.id, tarefa_id)
 
 
 @router.post(
@@ -75,7 +82,11 @@ async def buscar_tarefa(tarefa_id: TarefaId, sessao: SessaoDb) -> Tarefa:
     status_code=status.HTTP_201_CREATED,
     summary="Cadastra uma tarefa",
 )
-async def criar_tarefa(dados: TarefaCreate, sessao: SessaoDb) -> Tarefa:
+async def criar_tarefa(
+    dados: TarefaCreate,
+    sessao: SessaoDb,
+    usuario: UsuarioAtual,
+) -> Tarefa:
     """Cadastra uma nova tarefa.
 
     A tarefa é criada como pendente (``concluida=False``), com datas de
@@ -84,11 +95,12 @@ async def criar_tarefa(dados: TarefaCreate, sessao: SessaoDb) -> Tarefa:
     Args:
         dados: Dados validados de criação da tarefa.
         sessao: Sessão assíncrona exclusiva desta requisição.
+        usuario: Usuário autenticado pelo Access Token Bearer.
 
     Returns:
         Tarefa: Tarefa criada, com identificador e datas gerados.
     """
-    return await tarefa_service.criar_tarefa(sessao, dados)
+    return await tarefa_service.criar_tarefa(sessao, usuario.id, dados)
 
 
 @router.put(
@@ -101,6 +113,7 @@ async def atualizar_tarefa(
     tarefa_id: TarefaId,
     dados: TarefaUpdate,
     sessao: SessaoDb,
+    usuario: UsuarioAtual,
 ) -> Tarefa:
     """Atualiza integralmente uma tarefa existente.
 
@@ -110,6 +123,7 @@ async def atualizar_tarefa(
         tarefa_id: Identificador único da tarefa.
         dados: Dados completos da tarefa (substituição total).
         sessao: Sessão assíncrona exclusiva desta requisição.
+        usuario: Usuário autenticado pelo Access Token Bearer.
 
     Returns:
         Tarefa: Tarefa atualizada.
@@ -118,7 +132,12 @@ async def atualizar_tarefa(
         TarefaNaoEncontradaError: Quando a tarefa não existe, convertida pelo
             handler global em resposta ``404``.
     """
-    return await tarefa_service.atualizar_tarefa(sessao, tarefa_id, dados)
+    return await tarefa_service.atualizar_tarefa(
+        sessao,
+        usuario.id,
+        tarefa_id,
+        dados,
+    )
 
 
 @router.patch(
@@ -131,6 +150,7 @@ async def atualizar_parcialmente_tarefa(
     tarefa_id: TarefaId,
     dados: TarefaPatch,
     sessao: SessaoDb,
+    usuario: UsuarioAtual,
 ) -> Tarefa:
     """Atualiza apenas os campos informados de uma tarefa existente.
 
@@ -142,6 +162,7 @@ async def atualizar_parcialmente_tarefa(
         dados: Campos a alterar; exige ao menos um campo e rejeita ``null``
             em campos não anuláveis.
         sessao: Sessão assíncrona exclusiva desta requisição.
+        usuario: Usuário autenticado pelo Access Token Bearer.
 
     Returns:
         Tarefa: Tarefa atualizada.
@@ -152,6 +173,7 @@ async def atualizar_parcialmente_tarefa(
     """
     return await tarefa_service.atualizar_parcialmente_tarefa(
         sessao,
+        usuario.id,
         tarefa_id,
         dados,
     )
@@ -163,12 +185,17 @@ async def atualizar_parcialmente_tarefa(
     summary="Exclui uma tarefa",
     responses=RESPOSTA_TAREFA_NAO_ENCONTRADA,
 )
-async def excluir_tarefa(tarefa_id: TarefaId, sessao: SessaoDb) -> Response:
+async def excluir_tarefa(
+    tarefa_id: TarefaId,
+    sessao: SessaoDb,
+    usuario: UsuarioAtual,
+) -> Response:
     """Exclui fisicamente uma tarefa existente.
 
     Args:
         tarefa_id: Identificador único da tarefa.
         sessao: Sessão assíncrona exclusiva desta requisição.
+        usuario: Usuário autenticado pelo Access Token Bearer.
 
     Returns:
         Response: Resposta vazia com status ``204``.
@@ -177,5 +204,5 @@ async def excluir_tarefa(tarefa_id: TarefaId, sessao: SessaoDb) -> Response:
         TarefaNaoEncontradaError: Quando a tarefa não existe, convertida pelo
             handler global em resposta ``404``.
     """
-    await tarefa_service.excluir_tarefa(sessao, tarefa_id)
+    await tarefa_service.excluir_tarefa(sessao, usuario.id, tarefa_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

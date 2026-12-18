@@ -1,20 +1,26 @@
 """Handlers que traduzem exceções da aplicação em respostas JSON."""
 
 import logging
+from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.exceptions import AppError
 
 logger = logging.getLogger(__name__)
 
+_CAMPOS_SENSIVEIS = frozenset({"senha", "refresh_token", "access_token"})
+
 
 def tratar_app_error(request: Request, exc: AppError) -> JSONResponse:
     """Converte uma exceção de domínio em uma resposta JSON.
 
-    Usa o ``status_code`` e o ``detail`` da própria exceção, garantindo que
-    serviços não precisem conhecer o FastAPI para sinalizar erros.
+    Usa o ``status_code``, o ``detail`` e os cabeçalhos opcionais da própria
+    exceção, garantindo que serviços não precisem conhecer o FastAPI para
+    sinalizar erros.
 
     Args:
         request: Requisição HTTP que originou o erro.
@@ -35,11 +41,52 @@ def tratar_app_error(request: Request, exc: AppError) -> JSONResponse:
     )
 
 
+def _sanitizar_erros_validacao(erros: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Remove valores de entrada de erros ``422`` em campos sensíveis.
+
+    Args:
+        erros: Lista bruta produzida por ``RequestValidationError.errors()``.
+
+    Returns:
+        list[dict[str, Any]]: Cópia dos erros sem o campo ``input`` quando o
+        caminho do erro envolve senha ou token.
+    """
+    sanitizados: list[dict[str, Any]] = []
+    for erro in erros:
+        copia = dict(erro)
+        localizacao = copia.get("loc", ())
+        if any(parte in _CAMPOS_SENSIVEIS for parte in localizacao):
+            copia.pop("input", None)
+        sanitizados.append(copia)
+    return sanitizados
+
+
+def tratar_request_validation_error(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    """Responde ``422`` sem ecoar senhas ou tokens em erros de validação.
+
+    Args:
+        request: Requisição HTTP que originou o erro.
+        exc: Erro de validação de corpo, query, path ou cabeçalho.
+
+    Returns:
+        JSONResponse: Resposta ``422`` com a lista ``detail`` de erros, sem o
+        campo ``input`` nos campos sensíveis.
+    """
+    erros = _sanitizar_erros_validacao(list(exc.errors()))
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(erros)},
+    )
+
+
 def tratar_erro_nao_tratado(request: Request, exc: Exception) -> JSONResponse:
     """Responde com erro 500 sem expor detalhes internos.
 
-    Registra o traceback no log da aplicação e devolve uma mensagem genérica
-    ao cliente, evitando vazamento de informações internas.
+    Registra apenas método, caminho e tipo da exceção para não vazar corpo de
+    requisição, senhas, tokens, parâmetros SQL ou hashes em logs.
 
     Args:
         request: Requisição HTTP que originou o erro.
@@ -50,10 +97,10 @@ def tratar_erro_nao_tratado(request: Request, exc: Exception) -> JSONResponse:
         ``{"detail": "Erro interno do servidor"}``.
     """
     logger.error(
-        "Erro não tratado em %s %s",
+        "Erro não tratado em %s %s (%s)",
         request.method,
         request.url.path,
-        exc_info=exc,
+        type(exc).__name__,
     )
     return JSONResponse(
         status_code=500,
@@ -69,9 +116,15 @@ def register_exception_handlers(application: FastAPI) -> None:
 
     Notes:
         Exceções derivadas de :class:`~app.core.exceptions.AppError` são
-        tratadas por :func:`tratar_app_error`. Qualquer outra exceção não
-        tratada é encaminhada para :func:`tratar_erro_nao_tratado`, que
-        registra o erro e responde ``500`` sem detalhes internos.
+        tratadas por :func:`tratar_app_error`. Erros de validação do FastAPI
+        passam por :func:`tratar_request_validation_error`, que remove entradas
+        sensíveis. Qualquer outra exceção não tratada é encaminhada para
+        :func:`tratar_erro_nao_tratado`, que responde ``500`` sem detalhes
+        internos.
     """
     application.add_exception_handler(AppError, tratar_app_error)
+    application.add_exception_handler(
+        RequestValidationError,
+        tratar_request_validation_error,
+    )
     application.add_exception_handler(Exception, tratar_erro_nao_tratado)

@@ -110,6 +110,7 @@ class RefreshTokenInvalidoError(AppError):
 
     status_code = 401
     detail = "Refresh Token inválido ou expirado"
+    headers = _WWW_AUTHENTICATE_BEARER
 
 
 class UsuarioJaCadastradoError(AppError):
