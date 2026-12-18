@@ -10,13 +10,14 @@ class LoginRequest(BaseModel):
 
     Attributes:
         email: E-mail informado pelo usuário.
-        senha: Senha em texto puro, preservada como ``SecretStr``.
+        senha: Senha em texto puro, preservada como ``SecretStr``; o mesmo
+            contrato de tamanho (8 a 128 caracteres) da criação de usuário.
     """
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     email: EmailStr
-    senha: SecretStr = Field(min_length=1, max_length=128)
+    senha: SecretStr = Field(min_length=8, max_length=128)
 
 
 class RenovarRequest(BaseModel):

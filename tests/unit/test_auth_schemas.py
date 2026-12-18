@@ -76,6 +76,31 @@ def test_usuario_publico_nao_exige_nem_expoe_senha_hash():
     assert "senha_hash" not in validado.model_dump()
 
 
+@pytest.mark.parametrize("senha", ["", "1234567", "x" * 7])
+def test_login_request_rejeita_senha_fora_dos_limites(senha):
+    with pytest.raises(ValidationError):
+        LoginRequest(email="usuario@exemplo.com", senha=senha)
+
+
+def test_login_request_aceita_senha_com_exatamente_8_caracteres():
+    login = LoginRequest(email="usuario@exemplo.com", senha="12345678")
+
+    assert isinstance(login.senha, SecretStr)
+    assert login.senha.get_secret_value() == "12345678"
+
+
+def test_login_request_aceita_senha_com_128_caracteres():
+    senha = "x" * 128
+    login = LoginRequest(email="usuario@exemplo.com", senha=senha)
+
+    assert login.senha.get_secret_value() == senha
+
+
+def test_login_request_rejeita_senha_com_mais_de_128_caracteres():
+    with pytest.raises(ValidationError):
+        LoginRequest(email="usuario@exemplo.com", senha="x" * 129)
+
+
 def test_login_request_usa_secret_str_e_rejeita_campos_extras():
     login = LoginRequest(email="usuario@exemplo.com", senha="senha-segura")
 

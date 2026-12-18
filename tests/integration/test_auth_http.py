@@ -369,3 +369,17 @@ def test_rotas_publicas_funcionam_sem_autenticacao(client_anonimo):
 
 def test_nao_existe_endpoint_auth_me(client):
     assert client.get("/auth/me").status_code == 404
+
+
+def test_entrar_com_senha_curta_responde_422_sem_echo(client_anonimo):
+    resposta = client_anonimo.post(
+        "/auth/entrar",
+        json={"email": "curta@exemplo.com", "senha": "1234567"},
+    )
+
+    assert resposta.status_code == 422
+    detalhe = resposta.json()["detail"]
+    assert detalhe
+    assert any(erro["loc"] == ["body", "senha"] for erro in detalhe)
+    assert "input" not in detalhe[0]
+    assert "1234567" not in resposta.text
