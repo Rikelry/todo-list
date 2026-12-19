@@ -41,21 +41,30 @@ def tratar_app_error(request: Request, exc: AppError) -> JSONResponse:
     )
 
 
-def _sanitizar_erros_validacao(erros: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _sanitizar_erros_validacao(
+    erros: list[dict[str, Any]],
+    caminho: str = "",
+) -> list[dict[str, Any]]:
     """Remove valores de entrada de erros ``422`` em campos sensíveis.
 
     Args:
         erros: Lista bruta produzida por ``RequestValidationError.errors()``.
+        caminho: Caminho da requisição que originou o erro. Em rotas de
+            autenticação, qualquer erro de corpo é tratado como sensível.
 
     Returns:
         list[dict[str, Any]]: Cópia dos erros sem o campo ``input`` quando o
-        caminho do erro envolve senha ou token.
+        caminho do erro envolve senha, token ou corpo de autenticação.
     """
+    rota_autenticacao = caminho.startswith("/auth/")
     sanitizados: list[dict[str, Any]] = []
     for erro in erros:
         copia = dict(erro)
         localizacao = copia.get("loc", ())
-        if any(parte in _CAMPOS_SENSIVEIS for parte in localizacao):
+        corpo_sensivel = (
+            rota_autenticacao and bool(localizacao) and localizacao[0] == "body"
+        )
+        if corpo_sensivel or any(parte in _CAMPOS_SENSIVEIS for parte in localizacao):
             copia.pop("input", None)
         sanitizados.append(copia)
     return sanitizados
@@ -75,7 +84,10 @@ def tratar_request_validation_error(
         JSONResponse: Resposta ``422`` com a lista ``detail`` de erros, sem o
         campo ``input`` nos campos sensíveis.
     """
-    erros = _sanitizar_erros_validacao(list(exc.errors()))
+    erros = _sanitizar_erros_validacao(
+        list(exc.errors()),
+        request.url.path,
+    )
     return JSONResponse(
         status_code=422,
         content={"detail": jsonable_encoder(erros)},

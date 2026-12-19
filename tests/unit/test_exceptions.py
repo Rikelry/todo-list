@@ -7,6 +7,7 @@ import pytest
 from app.core.exceptions import (
     AppError,
     CredenciaisInvalidasError,
+    MuitasTentativasError,
     NaoAutenticadoError,
     NaoEncontradoError,
     RefreshTokenInvalidoError,
@@ -101,6 +102,21 @@ def test_handler_app_error_inclui_www_authenticate_quando_definido():
     assert json.loads(resposta.body) == {"detail": "Token inválido ou expirado"}
 
 
+def test_muitas_tentativas_retorna_429_com_retry_after():
+    erro = MuitasTentativasError(headers={"Retry-After": "60"})
+
+    assert erro.status_code == 429
+    assert erro.detail == "Muitas tentativas; tente novamente mais tarde"
+
+    resposta = tratar_app_error(_criar_request("POST", "/auth/entrar"), erro)
+
+    assert resposta.status_code == 429
+    assert resposta.headers["retry-after"] == "60"
+    assert json.loads(resposta.body) == {
+        "detail": "Muitas tentativas; tente novamente mais tarde"
+    }
+
+
 def test_handler_validacao_oculta_input_de_campos_sensiveis():
     erro = RequestValidationError(
         [
@@ -136,6 +152,50 @@ def test_handler_validacao_oculta_input_de_campos_sensiveis():
     assert "input" not in corpo["detail"][0]
     assert "input" not in corpo["detail"][1]
     assert corpo["detail"][2]["input"] == 123
+
+
+def test_handler_validacao_oculta_input_de_corpo_de_autenticacao():
+    erro = RequestValidationError(
+        [
+            {
+                "type": "model_attributes_type",
+                "loc": ("body",),
+                "msg": "Corpo deve ser um objeto",
+                "input": "segredo-super-secreto",
+            }
+        ]
+    )
+
+    resposta = tratar_request_validation_error(
+        _criar_request("POST", "/auth/entrar"),
+        erro,
+    )
+    corpo = json.loads(resposta.body)
+
+    assert resposta.status_code == 422
+    assert "input" not in corpo["detail"][0]
+    assert "segredo-super-secreto" not in resposta.body.decode()
+
+
+def test_handler_validacao_preserva_input_de_corpo_fora_de_autenticacao():
+    erro = RequestValidationError(
+        [
+            {
+                "type": "model_attributes_type",
+                "loc": ("body",),
+                "msg": "Corpo deve ser um objeto",
+                "input": "valor-de-tarefa",
+            }
+        ]
+    )
+
+    resposta = tratar_request_validation_error(
+        _criar_request("POST", "/tarefas"),
+        erro,
+    )
+    corpo = json.loads(resposta.body)
+
+    assert corpo["detail"][0]["input"] == "valor-de-tarefa"
 
 
 def test_handler_erro_nao_tratado_retorna_500_sem_vazar_detalhes(caplog):

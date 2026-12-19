@@ -8,17 +8,56 @@ documentação.
 
 import logging
 from functools import lru_cache
+from typing import Self
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DRIVER_POSTGRES_ASYNC = "postgresql+psycopg://"
 _NIVEIS_LOG_VALIDOS = frozenset(logging.getLevelNamesMapping())
 _ALGORITMOS_JWT_PERMITIDOS = frozenset({"HS256", "HS384", "HS512"})
 _TAMANHO_MINIMO_SECRET_KEY = 32
+_SECRET_KEYS_EXEMPLO = frozenset(
+    {
+        "troque-por-uma-chave-aleatoria-de-32-bytes",
+        "changeme",
+        "secret",
+        "docs-only-secret",
+    }
+)
 
 
-class Settings(BaseSettings):
+class ConfiguracaoInicial(BaseSettings):
+    """Configurações lidas antes do ciclo de vida da aplicação.
+
+    Usada apenas para montar middlewares que precisam de valores no momento em
+    que a aplicação é criada, sem exigir que todas as variáveis obrigatórias
+    já estejam presentes durante importações de ferramentas e documentação.
+
+    Attributes:
+        cors_origins: Origens permitidas para CORS, separadas por vírgula.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    cors_origins: str = ""
+
+    @property
+    def lista_cors(self) -> tuple[str, ...]:
+        """Retorna as origens CORS normalizadas e sem entradas vazias."""
+        return tuple(
+            origem.strip().rstrip("/")
+            for origem in self.cors_origins.split(",")
+            if origem.strip()
+        )
+
+
+class Settings(ConfiguracaoInicial):
     """Configurações da aplicação.
 
     Attributes:
@@ -30,18 +69,20 @@ class Settings(BaseSettings):
         jwt_algorithm: Algoritmo HMAC permitido para JWT.
         access_token_expire_minutes: Validade do Access Token em minutos.
         refresh_token_expire_days: Validade do Refresh Token em dias.
+        docs_enabled: Sobrescreve a exposição de ``/docs``, ``/redoc`` e
+            ``/openapi.json``. Quando ``None``, fica desabilitada em produção.
+        auth_rate_limit_enabled: Ativa o limite de tentativas em memória nas
+            rotas públicas de autenticação.
+        auth_rate_limit_attempts: Máximo de tentativas por IP e rota dentro da
+            janela configurada.
+        auth_rate_limit_window_seconds: Duração da janela de rate limit em
+            segundos.
+        cors_origins: Origens permitidas para CORS, separadas por vírgula.
 
     Raises:
         ValidationError: Quando alguma configuração obrigatória está ausente
             ou possui valor inválido.
     """
-
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        case_sensitive=False,
-        extra="ignore",
-    )
 
     environment: str = "development"
     log_level: str = "INFO"
@@ -50,6 +91,41 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
+    docs_enabled: bool | None = None
+    auth_rate_limit_enabled: bool = True
+    auth_rate_limit_attempts: int = Field(default=10, gt=0)
+    auth_rate_limit_window_seconds: int = Field(default=60, gt=0)
+
+    @property
+    def producao(self) -> bool:
+        """Indica se a aplicação está configurada para produção."""
+        return self.environment == "production"
+
+    @property
+    def documentacao_habilitada(self) -> bool:
+        """Indica se a documentação interativa deve ficar exposta."""
+        if self.docs_enabled is not None:
+            return self.docs_enabled
+        return not self.producao
+
+    @field_validator("environment")
+    @classmethod
+    def normalizar_environment(cls, valor: str) -> str:
+        """Normaliza o ambiente para minúsculas e sem espaços.
+
+        Args:
+            valor: Nome do ambiente informado em ``ENVIRONMENT``.
+
+        Returns:
+            str: Ambiente normalizado.
+
+        Raises:
+            ValueError: Quando o ambiente está vazio.
+        """
+        ambiente = valor.strip().lower()
+        if not ambiente:
+            raise ValueError("ENVIRONMENT não pode ficar vazio")
+        return ambiente
 
     @field_validator("log_level")
     @classmethod
@@ -112,7 +188,7 @@ class Settings(BaseSettings):
                 "SECRET_KEY deve ter pelo menos "
                 f"{_TAMANHO_MINIMO_SECRET_KEY} caracteres"
             )
-        return valor
+        return SecretStr(valor.get_secret_value().strip())
 
     @field_validator("jwt_algorithm")
     @classmethod
@@ -135,6 +211,24 @@ class Settings(BaseSettings):
                 f"JWT_ALGORITHM inválido: {valor}. Use um de: {permitidos}"
             )
         return algoritmo
+
+    @model_validator(mode="after")
+    def validar_segredo_de_producao(self) -> Self:
+        """Rejeita chaves secretas de exemplo quando o ambiente é produção.
+
+        Returns:
+            Self: A própria instância, quando a combinação é válida.
+
+        Raises:
+            ValueError: Quando ``ENVIRONMENT=production`` e ``SECRET_KEY``
+                ainda usa um valor placeholder conhecido.
+        """
+        if self.producao and self.secret_key.get_secret_value() in _SECRET_KEYS_EXEMPLO:
+            raise ValueError(
+                "SECRET_KEY de exemplo não pode ser usada em produção; "
+                "gere uma chave aleatória com pelo menos 32 caracteres"
+            )
+        return self
 
 
 @lru_cache

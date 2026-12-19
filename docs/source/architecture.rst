@@ -28,19 +28,34 @@ O pacote ``app`` está organizado em camadas com responsabilidades únicas:
    - ``routes/tarefas.py``: endpoints REST de tarefas protegidos por
      ``UsuarioAtual``; todas as operações usam o identificador do usuário
      autenticado.
-   - ``routes/health.py``: healthcheck de liveness em ``GET /health``,
-     retornando ``{"status": "ok"}`` sem consultar o banco.
+   - ``routes/health.py``: liveness em ``GET /health`` (``{"status": "ok"}``,
+     sem consultar o banco) e readiness em ``GET /ready``, que executa
+     ``SELECT 1`` com timeout curto e responde ``503`` quando o banco não
+     responde.
 
 ``app/core/``
    Centraliza componentes transversais:
 
    - ``config.py``: ``Settings`` (``pydantic-settings``) carrega
      ``ENVIRONMENT``, ``LOG_LEVEL``, ``SECRET_KEY``, ``JWT_ALGORITHM``,
-     ``ACCESS_TOKEN_EXPIRE_MINUTES``, ``REFRESH_TOKEN_EXPIRE_DAYS`` e
-     ``DATABASE_URL`` de variáveis de ambiente e do arquivo ``.env``,
-     validando o driver assíncrono
-     ``postgresql+psycopg://`` e a chave secreta mínima de 32 caracteres.
-     A instância é criada de forma preguiçosa por ``get_settings()``.
+     ``ACCESS_TOKEN_EXPIRE_MINUTES``, ``REFRESH_TOKEN_EXPIRE_DAYS``,
+     ``DATABASE_URL``, ``DOCS_ENABLED``, ``AUTH_RATE_LIMIT_*`` e
+     ``CORS_ORIGINS`` de variáveis de ambiente e do arquivo ``.env``,
+     validando o driver assíncrono ``postgresql+psycopg://``, a chave secreta
+     mínima de 32 caracteres e a allowlist de algoritmos HMAC. Em produção,
+     chaves de exemplo conhecidas são rejeitadas no startup. A instância é
+     criada de forma preguiçosa por ``get_settings()``. ``ConfiguracaoInicial``
+     lê apenas ``CORS_ORIGINS`` para montar middlewares sem exigir as demais
+     variáveis durante importações de ferramentas e documentação.
+   - ``middleware.py``: ``ControleDocumentacaoMiddleware`` bloqueia ``/docs``,
+     ``/redoc`` e ``/openapi.json`` quando a documentação não está habilitada
+     (padrão em produção); ``CabecalhosSegurancaMiddleware`` adiciona
+     cabeçalhos de segurança, ``HSTS`` em produção e ``no-store``/``no-cache``
+     em respostas sob ``/auth/``.
+   - ``rate_limit.py``: ``LimitadorTentativas`` com janela deslizante em
+     memória por IP e rota, exposto como dependência FastAPI nas rotas públicas
+     de autenticação e configurável por ``AUTH_RATE_LIMIT_*``. Excedentes
+     recebem ``429`` com ``Retry-After``.
    - ``security.py``: hash Argon2 (versões síncronas e assíncronas em
      threadpool), criação e validação de JWT com claims ``sub``, ``type``,
      ``jti``, ``iat`` e ``exp``; o Refresh Token é identificado no banco
@@ -173,13 +188,23 @@ O schema é versionado com Alembic em modo assíncrono:
   tabela está vazia; caso contrário aborta de forma segura sem remover dados.
 
 O ``compose.yaml`` fornece o PostgreSQL 17 de desenvolvimento (serviço
-``postgres``, porta 5432, volume persistente) e um serviço separado e efêmero
+``postgres``, porta 5432, volume persistente), o serviço ``api`` construído a
+partir do ``Dockerfile`` multi-stage com usuário não root (porta 8000, aplica
+migrações antes de iniciar o Uvicorn) e um serviço separado e efêmero
 de testes (``postgres_test``, profile ``test``, porta 5433, banco
-``todo_test``). Os testes de integração exigem ``TEST_DATABASE_URL`` apontando
+``todo_test``). O ``compose.prod.yaml`` descreve o stack de produção com
+``postgres`` sem porta publicada, serviço ``migrate`` executado antes da
+``api`` e healthcheck contra ``/ready``. Os testes de integração exigem
+``TEST_DATABASE_URL`` apontando
 para um banco com sufixo ``_test``, recriam o schema do banco de testes
 aplicando as migrações e truncam as tabelas da aplicação
 (``usuarios``, ``refresh_tokens``, ``tarefas``) com ``RESTART IDENTITY
 CASCADE`` antes de cada teste, sem tocar no banco de desenvolvimento.
+
+A integração contínua em ``.github/workflows/ci.yml`` executa lint,
+formatação, testes unitários e build do Sphinx em um job, e testes de
+integração contra um serviço PostgreSQL 17 em outro. Detalhes de imagem,
+produção e operação estão em :doc:`deployment`.
 
 Persistência e etapas futuras
 -----------------------------

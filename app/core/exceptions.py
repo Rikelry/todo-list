@@ -118,3 +118,15 @@ class UsuarioJaCadastradoError(AppError):
 
     status_code = 409
     detail = "E-mail já cadastrado"
+
+
+class MuitasTentativasError(AppError):
+    """Indica excesso de tentativas em endpoints de autenticação.
+
+    Notes:
+        O cabeçalho ``Retry-After`` é informado na instanciação com os
+        segundos restantes até a janela permitir novas tentativas.
+    """
+
+    status_code = 429
+    detail = "Muitas tentativas; tente novamente mais tarde"

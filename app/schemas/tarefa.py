@@ -5,11 +5,14 @@ parcial e filtros de consulta) e de saída (tarefa e página de tarefas) da API.
 """
 
 from datetime import date, datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.base import PatchSchema
+
+Tag = Annotated[str, Field(min_length=1, max_length=50)]
+"""Tag individual: texto não vazio de até 50 caracteres."""
 
 
 class TarefaBase(BaseModel):
@@ -18,14 +21,50 @@ class TarefaBase(BaseModel):
     Attributes:
         titulo: Título da tarefa (1 a 100 caracteres).
         descricao: Descrição opcional (até 500 caracteres; padrão vazio).
-        tags: Etiquetas associadas à tarefa (padrão lista vazia).
+        tags: Etiquetas associadas à tarefa (até 20 itens).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     titulo: str = Field(min_length=1, max_length=100)
     descricao: str = Field(default="", max_length=500)
-    tags: list[str] = Field(default_factory=list)
+    tags: list[Tag] = Field(default_factory=list, max_length=20)
+
+    @field_validator("titulo", "descricao")
+    @classmethod
+    def rejeitar_caractere_nulo(cls, valor: str) -> str:
+        """Rejeita o caractere NUL, que o PostgreSQL não aceita em texto.
+
+        Args:
+            valor: Texto informado para título ou descrição.
+
+        Returns:
+            str: O mesmo texto, quando válido.
+
+        Raises:
+            ValueError: Quando o texto contém ``\\x00``.
+        """
+        if "\x00" in valor:
+            raise ValueError("não pode conter caractere nulo")
+        return valor
+
+    @field_validator("tags")
+    @classmethod
+    def rejeitar_caractere_nulo_em_tags(cls, tags: list[str]) -> list[str]:
+        """Rejeita tags com caractere NUL.
+
+        Args:
+            tags: Lista de etiquetas informada.
+
+        Returns:
+            list[str]: A mesma lista, quando válida.
+
+        Raises:
+            ValueError: Quando alguma tag contém ``\\x00``.
+        """
+        if any("\x00" in tag for tag in tags):
+            raise ValueError("tags não podem conter caractere nulo")
+        return tags
 
 
 class TarefaCreate(TarefaBase):
@@ -65,10 +104,51 @@ class TarefaPatch(PatchSchema):
         {'concluida': True}
     """
 
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
     titulo: str | None = Field(default=None, min_length=1, max_length=100)
     descricao: str | None = Field(default=None, max_length=500)
     concluida: bool | None = None
-    tags: list[str] | None = None
+    tags: list[Tag] | None = Field(default=None, max_length=20)
+
+    @field_validator("titulo", "descricao")
+    @classmethod
+    def rejeitar_caractere_nulo(cls, valor: str | None) -> str | None:
+        """Rejeita o caractere NUL em campos de texto do PATCH.
+
+        Args:
+            valor: Texto informado ou ``None`` quando o campo foi omitido.
+
+        Returns:
+            str | None: O mesmo valor, quando válido.
+
+        Raises:
+            ValueError: Quando o texto contém ``\\x00``.
+        """
+        if valor is not None and "\x00" in valor:
+            raise ValueError("não pode conter caractere nulo")
+        return valor
+
+    @field_validator("tags")
+    @classmethod
+    def rejeitar_caractere_nulo_em_tags(
+        cls,
+        tags: list[str] | None,
+    ) -> list[str] | None:
+        """Rejeita tags com caractere NUL no PATCH.
+
+        Args:
+            tags: Lista de etiquetas informada ou ``None``.
+
+        Returns:
+            list[str] | None: A mesma lista, quando válida.
+
+        Raises:
+            ValueError: Quando alguma tag contém ``\\x00``.
+        """
+        if tags is not None and any("\x00" in tag for tag in tags):
+            raise ValueError("tags não podem conter caractere nulo")
+        return tags
 
 
 class Tarefa(BaseModel):
@@ -123,14 +203,16 @@ class TarefaFiltros(BaseModel):
     """
 
     concluida: bool | None = None
-    tag: str | None = None
-    titulo: str | None = None
+    tag: str | None = Field(default=None, min_length=1, max_length=50)
+    titulo: str | None = Field(default=None, min_length=1, max_length=100)
     ordenar_por: Literal["id", "titulo", "data_criacao", "data_atualizacao"] = "id"
     ordem: Literal["asc", "desc"] = "asc"
-    pagina: int = Field(default=1, ge=1)
+    pagina: int = Field(default=1, ge=1, le=10_000)
     limite: int = Field(default=10, ge=1, le=100)
     data_inicio: date | None = None
     data_fim: date | None = None
+
+    model_config = ConfigDict(str_strip_whitespace=True)
 
     @model_validator(mode="after")
     def validar_periodo(self) -> Self:

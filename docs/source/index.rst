@@ -14,5 +14,6 @@ do código-fonte.
 
    architecture
    installation
+   deployment
    api
    modules/index

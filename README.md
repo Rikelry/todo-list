@@ -1,8 +1,8 @@
 # To-Do List API
 
-API REST desenvolvida em Python com FastAPI e Pydantic para gerenciamento de tarefas, com autenticação JWT (Access/Refresh Tokens), hash Argon2 para senhas e isolamento de tarefas por usuário.
+API REST desenvolvida em Python com FastAPI e Pydantic para gerenciamento de tarefas, com autenticação JWT (Access/Refresh Tokens), hash Argon2 para senhas e isolamento de tarefas por usuário. Inclui imagem Docker multi-stage sem privilégios, stack de produção com Docker Compose, pipeline de CI no GitHub Actions e documentação técnica com Sphinx/OpenAPI.
 
-O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, listar e excluir tarefas, além de oferecer filtros, ordenação, paginação e healthcheck, e de implementar cadastro, login, renovação e logout.
+O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, listar e excluir tarefas, além de oferecer filtros, ordenação, paginação e healthchecks (`/health` e `/ready`), e de implementar cadastro, login, renovação e logout com rate limiting.
 
 ## Tecnologias utilizadas
 
@@ -18,7 +18,9 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 - **pydantic-settings:** carregamento de configurações do ambiente.
 - **Uvicorn:** servidor de desenvolvimento utilizado pelo FastAPI CLI.
 - **uv:** gerenciamento de dependências e ambiente virtual.
-- **Docker Compose:** PostgreSQL de desenvolvimento e de testes.
+- **Docker Compose:** PostgreSQL de desenvolvimento/testes, imagem da API e stack de produção.
+- **Docker:** imagem multi-stage executada com usuário não root e healthcheck.
+- **GitHub Actions:** integração contínua com lint, formatação, testes, docs e integração.
 - **Pytest:** execução dos testes automatizados.
 - **pytest-asyncio:** suporte a testes assíncronos.
 - **HTTPX:** suporte às requisições durante os testes.
@@ -31,6 +33,12 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 - Autenticação: cadastro de usuário (`POST /auth/registrar`, 201 sem tokens), login (`POST /auth/entrar`), renovação de tokens (`POST /auth/renovar`, rotação com revogação em massa ao reutilizar um refresh revogado) e logout (`POST /auth/sair`, 204).
 - Refresh Tokens persistidos somente como hash SHA-256; rotação com `SELECT ... FOR UPDATE`.
 - Hash Argon2 (threadpool) para senhas; JWT com claims `sub`, `type`, `jti`, `iat`, `exp`.
+- Verificação de senha com hash descartável para e-mail inexistente, equalizando o tempo de resposta do login.
+- Rate limit em memória nas rotas públicas de autenticação (`429` com `Retry-After`), configurável por `AUTH_RATE_LIMIT_*`.
+- Erros `422` em `/auth/*` sem eco de `input` e limites de entrada (textos sem NUL, tags limitadas, `pagina` até 10000, IDs de 32 bits, `refresh_token` até 4096 caracteres).
+- Cabeçalhos de segurança, `HSTS` em produção e `Cache-Control: no-store` nas rotas `/auth/`.
+- CORS configurável por `CORS_ORIGINS` (sem credenciais) e documentação interativa bloqueada em produção por padrão (`DOCS_ENABLED=true` reativa).
+- Validação das configurações no startup e endpoint de prontidão `GET /ready` (consulta `SELECT 1` ao PostgreSQL, com timeout).
 - Cadastro de tarefas.
 - Listagem de todas as tarefas.
 - Consulta de tarefa por ID.
@@ -50,18 +58,25 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 - Persistência em PostgreSQL com SQLAlchemy assíncrono.
 - Migrações de schema versionadas com Alembic.
 - Banco de testes separado e efêmero via Docker Compose.
-- Healthcheck em `GET /health`.
+- Healthcheck de liveness em `GET /health` e readiness em `GET /ready`.
 - Logging com o módulo `logging` da biblioteca padrão.
+- Imagem Docker multi-stage non-root e serviços `api`, `postgres` e `migrate` no Compose.
+- CI no GitHub Actions com jobs de qualidade e testes de integração.
 
 ## Estrutura do projeto
 
 ```text
 .
+├── .github
+│   └── workflows
+│       └── ci.yml
 ├── alembic
 │   ├── env.py
 │   ├── script.py.mako
 │   └── versions
-│       └── 0001_criar_tarefas.py
+│       ├── 0001_criar_tarefas.py
+│       ├── 0002_usuarios_refresh_tokens.py
+│       └── 0003_usuario_id_tarefas.py
 ├── app
 │   ├── __init__.py
 │   ├── main.py
@@ -70,6 +85,7 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 │   │   ├── deps.py
 │   │   └── routes
 │   │       ├── __init__.py
+│   │       ├── auth.py
 │   │       ├── health.py
 │   │       └── tarefas.py
 │   ├── core
@@ -77,59 +93,54 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 │   │   ├── config.py
 │   │   ├── exceptions.py
 │   │   ├── handlers.py
-│   │   └── logging.py
+│   │   ├── logging.py
+│   │   ├── middleware.py
+│   │   ├── rate_limit.py
+│   │   └── security.py
 │   ├── database
 │   │   ├── __init__.py
 │   │   ├── base.py
 │   │   ├── session.py
 │   │   └── models
 │   │       ├── __init__.py
-│   │       └── tarefa.py
+│   │       ├── refresh_token.py
+│   │       ├── tarefa.py
+│   │       └── usuario.py
 │   ├── repositories
 │   │   ├── __init__.py
-│   │   └── tarefa.py
+│   │   ├── refresh_token.py
+│   │   ├── tarefa.py
+│   │   └── usuario.py
 │   ├── schemas
 │   │   ├── __init__.py
+│   │   ├── auth.py
 │   │   ├── base.py
-│   │   └── tarefa.py
+│   │   ├── tarefa.py
+│   │   └── usuario.py
 │   └── services
 │       ├── __init__.py
+│       ├── auth.py
 │       └── tarefa.py
 ├── tests
 │   ├── conftest.py
 │   ├── integration
-│   │   ├── test_filtros.py
-│   │   ├── test_health.py
-│   │   ├── test_migrations.py
-│   │   ├── test_patch.py
-│   │   ├── test_tarefa_repository.py
-│   │   └── test_tarefa_service_db.py
 │   ├── unit
-│   │   ├── test_config.py
-│   │   ├── test_deps.py
-│   │   ├── test_exceptions.py
-│   │   ├── test_logging.py
-│   │   ├── test_models.py
-│   │   ├── test_schemas.py
-│   │   └── test_tarefa_service.py
-│   ├── test_atualizar.py
-│   ├── test_buscar.py
-│   ├── test_criar.py
-│   ├── test_excluir.py
-│   ├── test_filtrar.py
-│   ├── test_listar.py
-│   ├── test_ordenar.py
-│   └── test_validar.py
+│   └── test_*.py
 ├── docs
 │   └── source
 │       ├── conf.py
 │       ├── index.rst
 │       ├── architecture.rst
 │       ├── installation.rst
+│       ├── deployment.rst
 │       ├── api.rst
 │       └── modules
 ├── alembic.ini
 ├── compose.yaml
+├── compose.prod.yaml
+├── Dockerfile
+├── LICENSE
+├── .dockerignore
 ├── .env.example
 ├── .gitignore
 ├── pyproject.toml
@@ -139,17 +150,18 @@ O projeto permite cadastrar, consultar, atualizar integral ou parcialmente, list
 
 ### Organização
 
-- **main.py:** factory `create_app()` com logging, handlers de exceção, registro das rotas, rota raiz e lifespan para descarte da engine.
-- **api/:** rotas HTTP finas e dependência `obter_sessao()`, que cria uma sessão assíncrona exclusiva e fechada por requisição; rotas de tarefas exigem usuário autenticado via `UsuarioAtual`.
-- **core/:** configurações (`pydantic-settings`), exceções de domínio, handlers globais de erro, configuração de logging e práticas de segurança (Argon2, JWT, hash SHA-256 de refresh tokens).
+- **main.py:** factory `create_app()` com logging, middleware de documentação/segurança, CORS condicional, handlers de exceção, registro das rotas, rota raiz e lifespan que valida configurações e descarta a engine.
+- **api/:** rotas HTTP finas e dependência `obter_sessao()`, que cria uma sessão assíncrona exclusiva e fechada por requisição; rotas de tarefas exigem usuário autenticado via `UsuarioAtual`; `/health` e `/ready` para liveness e readiness.
+- **core/:** configurações (`pydantic-settings`) com validação de produção, exceções de domínio, handlers globais de erro, configuração de logging, middlewares de segurança/documentação, limitador de tentativas em memória e práticas de segurança (Argon2, JWT, hash SHA-256 de refresh tokens).
 - **database/:** engine e `async_sessionmaker` assíncronos, base declarativa e modelos ORM (`TarefaModel`, `UsuarioModel`, `RefreshTokenModel`).
 - **repositories/:** `TarefaRepository`, `UsuarioRepository` e `RefreshTokenRepository` com consultas, filtros, ordenação, paginação e operações de persistência, com isolamento por `usuario_id`.
 - **schemas/:** modelos e validação dos dados com Pydantic, incluindo o schema base de PATCH, os filtros de listagem, os schemas de usuário e autenticação.
-- **services/:** regras de negócio assíncronas, orquestração do repositório e delimitação de transações, incluindo autenticação e rotinação de tokens.
+- **services/:** regras de negócio assíncronas, orquestração do repositório e delimitação de transações, incluindo autenticação e rotação de tokens.
 - **alembic/:** configuração assíncrona e migrações da tabela `tarefas`, `usuarios`, `refresh_tokens` e `usuario_id` em tarefas.
 - **tests/:** testes unitários sem banco e testes de integração com PostgreSQL real.
+- **Docker/Compose/CI:** `Dockerfile` multi-stage sem privilégios, `compose.yaml` de desenvolvimento, `compose.prod.yaml` com `migrate` antes da `api` e workflow `.github/workflows/ci.yml`.
 
-Detalhes de arquitetura e decisões estão em `docs/source/architecture.rst`.
+Detalhes de arquitetura e decisões estão em `docs/source/architecture.rst`; implantação e operação em `docs/source/deployment.rst`.
 
 ## Comandos de desenvolvimento (Taskipy)
 
@@ -225,6 +237,27 @@ Para encerrar os serviços do banco:
 uv run task db-down
 ```
 
+### Execução com Docker Compose
+
+Para subir PostgreSQL e API em contêineres (com migrações aplicadas automaticamente antes do Uvicorn):
+
+```bash
+docker compose up -d --build
+docker compose logs -f api
+```
+
+A API fica disponível em `http://127.0.0.1:8000` e pode ser encerrada com `docker compose down`. A imagem é multi-stage e roda com usuário não root (`UID 10001`); o `HEALTHCHECK` da imagem consulta `/health`.
+
+### Produção
+
+O arquivo `compose.prod.yaml` define os serviços `postgres` (sem porta publicada), `migrate` (executa `alembic upgrade head` e encerra) e `api` (inicia após a migração e usa `/ready` no healthcheck). Defina `POSTGRES_PASSWORD` e `SECRET_KEY` em um arquivo de ambiente não versionado:
+
+```bash
+docker compose -f compose.prod.yaml --env-file .env.production up -d --build
+```
+
+Em produção, `ENVIRONMENT=production` desabilita `/docs`, `/redoc` e `/openapi.json` por padrão (`DOCS_ENABLED=true` reativa), rejeita chaves secretas de exemplo, adiciona `Strict-Transport-Security` e valida as configurações no startup. Detalhes completos de variáveis, operação, backup e proxy reverso estão em `docs/source/deployment.rst`.
+
 ## Documentação da API
 
 Com a aplicação em execução, a documentação interativa pode ser acessada pelos seguintes endereços:
@@ -232,7 +265,7 @@ Com a aplicação em execução, a documentação interativa pode ser acessada p
 - **Swagger UI:** http://127.0.0.1:8000/docs
 - **ReDoc:** http://127.0.0.1:8000/redoc
 
-Pela documentação, é possível visualizar os endpoints, consultar os parâmetros e realizar requisições diretamente pela interface.
+Pela documentação, é possível visualizar os endpoints, consultar os parâmetros e realizar requisições diretamente pela interface. Em produção, essas rotas respondem `404` por padrão.
 
 ## Documentação técnica (Sphinx)
 
@@ -253,7 +286,8 @@ uv run task docs-clean
 | Método | Endpoint               | Descrição                         |
 | ------ | ---------------------- | --------------------------------- |
 | GET    | `/`                    | Rota inicial                      |
-| GET    | `/health`              | Healthcheck da aplicação          |
+| GET    | `/health`              | Liveness check (`{"status": "ok"}`) |
+| GET    | `/ready`               | Readiness check com `SELECT 1` (200 ou 503) |
 | POST   | `/auth/registrar`       | Cadastrar usuário                 |
 | POST   | `/auth/entrar`         | Autenticar (emite tokens)        |
 | POST   | `/auth/renovar`        | Renovar o par de tokens         |
@@ -350,11 +384,24 @@ A API utiliza códigos HTTP para indicar o resultado das operações. Exceções
 | Código | Descrição                                                       |
 | ------ | --------------------------------------------------------------- |
 | `200`  | Requisição realizada com sucesso                                |
-| `201`  | Tarefa cadastrada com sucesso                                   |
-| `204`  | Tarefa excluída com sucesso                                     |
-| `404`  | Tarefa não encontrada (`{"detail": "Tarefa não encontrada"}`)   |
-| `422`  | Dados, parâmetros ou corpo do PATCH inválidos                   |
+| `201`  | Tarefa ou usuário cadastrado com sucesso                        |
+| `204`  | Tarefa excluída ou logout realizado com sucesso                 |
+| `401`  | Sem credenciais Bearer ou token inválido/expirado               |
+| `404`  | Tarefa não encontrada (`{"detail": "Tarefa não encontrada"}`) ou rota inexistente |
+| `409`  | E-mail já cadastrado                                            |
+| `422`  | Dados, parâmetros ou corpo inválidos                            |
+| `429`  | Excesso de tentativas em autenticação (com `Retry-After`)       |
 | `500`  | Erro interno inesperado, sem exposição de detalhes técnicos     |
+
+## Segurança e limites
+
+- **Autenticação:** rotas de tarefas exigem `Authorization: Bearer <access_token>`; senhas usam Argon2 e Refresh Tokens são persistidos apenas como hash SHA-256.
+- **Login sem vazamento de tempo:** para e-mail inexistente, um hash Argon2 descartável é verificado antes de responder `401`.
+- **Rate limiting:** `POST /auth/registrar`, `/auth/entrar` e `/auth/renovar` usam janela deslizante em memória por IP e rota (`AUTH_RATE_LIMIT_ENABLED`, `AUTH_RATE_LIMIT_ATTEMPTS`, `AUTH_RATE_LIMIT_WINDOW_SECONDS`). Em múltiplos workers o limite vale por processo.
+- **Validação:** schemas usam `extra="forbid"`, removem espaços nas extremidades, rejeitam NUL, limitam tags (até 20 itens de 1 a 50 caracteres), `pagina` (até 10000), ID de tarefa (32 bits) e `refresh_token` (até 4096). Erros `422` em `/auth/*` não ecoam `input`.
+- **Cabeçalhos:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; respostas sob `/auth/` recebem `Cache-Control: no-store` e `Pragma: no-cache`; em produção, `Strict-Transport-Security`.
+- **CORS:** habilitado apenas com `CORS_ORIGINS` preenchido, sem `allow_credentials`, restrito às origens listadas.
+- **Configuração:** `SECRET_KEY` mínima de 32 caracteres, algoritmos JWT restritos a HS256/HS384/HS512, driver assíncrono obrigatório e rejeição de chaves de exemplo em produção.
 
 ## Testes automatizados
 
@@ -374,19 +421,25 @@ Os testes estão separados entre unitários (sem banco, marcados com `unit`) e d
 | `test_listar.py`                     | Listagem de tarefas via HTTP.                                 |
 | `test_ordenar.py`                    | Ordenação crescente e decrescente via HTTP.                   |
 | `test_validar.py`                    | Validação de dados e parâmetros inválidos via HTTP.           |
-| `unit/test_config.py`                | Carregamento e validação de `Settings`.                       |
+| `unit/test_config.py`                | Carregamento, validação e endurecimento de `Settings`.        |
 | `unit/test_deps.py`                  | Sessão exclusiva por requisição, fechamento e rollback.       |
-| `unit/test_exceptions.py`            | Exceções de domínio e handlers globais.                       |
+| `unit/test_exceptions.py`            | Exceções de domínio, handlers globais e `429`.                |
+| `unit/test_lifespan.py`              | Validação de configuração e logging no startup.               |
 | `unit/test_logging.py`               | Configuração de logging.                                      |
 | `unit/test_models.py`                | Estrutura do modelo ORM e tipos das colunas.                  |
-| `unit/test_schemas.py`               | Schemas de PATCH, filtros e campos extras.                    |
+| `unit/test_rate_limit.py`            | Janela deslizante, bloqueio, expiração e limpeza.             |
+| `unit/test_schemas.py`               | Schemas de PATCH, filtros, limites e normalização.            |
+| `unit/test_security.py`              | Argon2, JWT, hash de refresh token e validações.              |
 | `unit/test_tarefa_service.py`        | Regras do service com repositório e sessão falsos.            |
-| `unit/test_auth_service.py`         | Regras do service de autenticação com repositórios falsos.    |
+| `unit/test_auth_service.py`         | Regras do service de autenticação e tempo de login constante.  |
 | `unit/test_auth_deps.py`            | Dependência `obter_usuario_atual` com sessão falsa.           |
 | `unit/test_auth_schemas.py`         | Schemas de usuário e autenticação.                           |
 | `integration/test_patch.py`          | Atualização parcial via HTTP e validações.                    |
-| `integration/test_filtros.py`        | Validação de período e metadados de paginação.                |
-| `integration/test_health.py`         | Healthcheck, rota raiz e contrato OpenAPI.                    |
+| `integration/test_filtros.py`        | Validação de período, data final inclusiva e paginação.       |
+| `integration/test_health.py`         | Healthchecks, prontidão, rota raiz, docs e contrato OpenAPI.  |
+| `integration/test_security_headers.py` | Cabeçalhos de segurança, HSTS, no-store e CORS.             |
+| `integration/test_auth_rate_limit.py` | Bloqueio `429`, independência por rota e desativação.        |
+| `integration/test_validacao_entradas.py` | Limites de criação/PATCH e rejeição de NUL.               |
 | `integration/test_tarefa_repository.py` | Repositório: CRUD, filtros, período, ordenação e paginação. |
 | `integration/test_tarefa_service_db.py` | Services com PostgreSQL real, commit, rollback e persistência. |
 | `integration/test_migrations.py`     | Alembic: downgrade base, upgrade head, defaults, guard de tarefas sem dono e revisão. |
@@ -444,15 +497,21 @@ uv run task db-test-down
 A suíte automatizada conta com todos os testes aprovados (unitários e de integração), cobrindo os comportamentos da aplicação, a autenticação, o isolamento por usuário e a persistência PostgreSQL.
 
 ```text
-213 passed
+288 passed
 0 failed
 ```
+
+O workflow `.github/workflows/ci.yml` executa lint, formatação, testes unitários e build do Sphinx em um job, e os testes de integração contra um PostgreSQL 17 em outro.
 
 ## Armazenamento dos dados
 
 As tarefas são persistidas em PostgreSQL 17 via SQLAlchemy assíncrono (`AsyncEngine`, `AsyncSession` e `async_sessionmaker`). Cada requisição recebe uma sessão exclusiva, encerrada ao final, e as escritas são delimitadas por transações explícitas no service. O schema é versionado por migrações Alembic em `alembic/versions/`.
 
-A configuração do banco vem de variáveis de ambiente (`DATABASE_URL` e `TEST_DATABASE_URL`, além das variáveis do Compose), com exemplo em `.env.example`. O banco de desenvolvimento (`postgres`, porta 5432, volume persistente) e o de testes (`postgres_test`, profile `test`, porta 5433, `tmpfs`) são separados e o banco de desenvolvimento nunca é truncado ou recriado pelos testes.
+A configuração do banco vem de variáveis de ambiente (`DATABASE_URL` e `TEST_DATABASE_URL`, além das variáveis do Compose), com exemplo em `.env.example`. O banco de desenvolvimento (`postgres`, porta 5432, volume persistente) e o de testes (`postgres_test`, profile `test`, porta 5433, `tmpfs`) são separados e o banco de desenvolvimento nunca é truncado ou recriado pelos testes. Em produção, o `compose.prod.yaml` monta a `DATABASE_URL` interna apontando para o serviço `postgres` e não publica a porta do banco no host.
+
+## Licença
+
+Este projeto está licenciado sob a licença MIT. Consulte o arquivo [LICENSE](LICENSE).
 
 ## Objetivo do projeto
 

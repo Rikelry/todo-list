@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 # Valores fictícios usados apenas para permitir que o autodoc importe os módulos
 # durante a geração da documentação, sem exigir um arquivo .env real e sem
 # executar nenhuma operação externa (banco de dados, rede etc.).
-os.environ.setdefault("SECRET_KEY", "docs-only-secret")
+os.environ.setdefault("SECRET_KEY", "docs-only-secret-com-mais-de-32-caracteres")
 os.environ.setdefault("ENVIRONMENT", "docs")
 os.environ.setdefault(
     "DATABASE_URL",

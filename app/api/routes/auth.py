@@ -1,8 +1,9 @@
 """Rotas REST de cadastro, login, renovação de tokens e logout."""
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 
 from app.api.deps import SessaoDb, UsuarioAtual
+from app.core.rate_limit import limitar_tentativas_autenticacao
 from app.schemas.auth import (
     LoginRequest,
     RenovarRequest,
@@ -16,6 +17,7 @@ router = APIRouter(prefix="/auth", tags=["autenticação"])
 
 _RESPOSTA_401 = {401: {"description": "Credenciais ou token inválidos"}}
 _RESPOSTA_409 = {409: {"description": "E-mail já cadastrado"}}
+_RESPOSTA_429 = {429: {"description": "Muitas tentativas de autenticação"}}
 
 
 @router.post(
@@ -23,7 +25,8 @@ _RESPOSTA_409 = {409: {"description": "E-mail já cadastrado"}}
     response_model=Usuario,
     status_code=status.HTTP_201_CREATED,
     summary="Cadastra um usuário",
-    responses=_RESPOSTA_409,
+    responses={**_RESPOSTA_409, **_RESPOSTA_429},
+    dependencies=[Depends(limitar_tentativas_autenticacao)],
 )
 async def registrar_usuario(
     dados: UsuarioCreate,
@@ -49,7 +52,8 @@ async def registrar_usuario(
     "/entrar",
     response_model=TokenResponse,
     summary="Autentica um usuário",
-    responses=_RESPOSTA_401,
+    responses={**_RESPOSTA_401, **_RESPOSTA_429},
+    dependencies=[Depends(limitar_tentativas_autenticacao)],
 )
 async def entrar(dados: LoginRequest, sessao: SessaoDb) -> TokenResponse:
     """Autentica credenciais e emite Access Token e Refresh Token JWT.
@@ -72,7 +76,8 @@ async def entrar(dados: LoginRequest, sessao: SessaoDb) -> TokenResponse:
     "/renovar",
     response_model=TokenResponse,
     summary="Renova o par de tokens",
-    responses=_RESPOSTA_401,
+    responses={**_RESPOSTA_401, **_RESPOSTA_429},
+    dependencies=[Depends(limitar_tentativas_autenticacao)],
 )
 async def renovar(dados: RenovarRequest, sessao: SessaoDb) -> TokenResponse:
     """Rotaciona o Refresh Token apresentado e emite um novo par de tokens.

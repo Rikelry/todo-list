@@ -5,7 +5,7 @@ validações de entrada e tratamento de recursos inexistentes pertencem aos
 services. Todas as operações são isoladas pelo ``usuario_id`` proprietário.
 """
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, time
 
 from sqlalchemy import asc, desc, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -170,8 +170,7 @@ class TarefaRepository:
             condicoes.append(TarefaModel.data_criacao >= inicio)
 
         if filtros.data_fim is not None:
-            dia_seguinte = filtros.data_fim + timedelta(days=1)
-            fim = datetime.combine(dia_seguinte, time.min, tzinfo=UTC)
-            condicoes.append(TarefaModel.data_criacao < fim)
+            fim = datetime.combine(filtros.data_fim, time.max, tzinfo=UTC)
+            condicoes.append(TarefaModel.data_criacao <= fim)
 
         return condicoes
